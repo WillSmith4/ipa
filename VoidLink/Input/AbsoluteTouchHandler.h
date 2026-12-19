@@ -13,6 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface AbsoluteTouchHandler : UIResponder
 - (BOOL)isDoubleTapDragging;
+- (BOOL)isHoldTouchpadActive;
+- (BOOL)hasPendingHoldTap;
+- (void)resetHoldTouchpad;
 @property (class, nonatomic, assign) int mouseButtonForCursorMove;
 
 - (id)initWithView:(StreamView*)view andSettings:(TemporarySettings*)settings;

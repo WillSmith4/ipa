@@ -179,7 +179,10 @@ private final class StreamSwipeRecognizer: UIGestureRecognizer {
         swipe = StreamSwipeRecognizer(target: self, action: #selector(swiped(_:)))
         swipe.onTouchDown = { [weak self] origin in
             guard let self else { return }
+            // A tap after a hold must never hover at the tapping finger.
+            // A real swipe can still anchor at its origin in applyMove.
             self.swipeCursorAnchored = self.singlePointMode && self.swipeDrag.enabled &&
+                (self.view as? StreamView)?.hasPendingHoldTap() != true &&
                 self.actions[3] != "SCROLL_UP" && self.actions[3] != "SCROLL_DOWN"
             if self.swipeCursorAnchored {
                 // Send the hover position before the movement threshold is
@@ -227,8 +230,7 @@ private final class StreamSwipeRecognizer: UIGestureRecognizer {
         }
         notificationTokens = [UIApplication.willResignActiveNotification, UIApplication.didEnterBackgroundNotification].map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                (self?.view as? StreamView)?.cancelMouseTouchesForGesture()
-                self?.cancel()
+                (self?.view as? StreamView)?.cancelStreamGestures()
             }
         }
     }
@@ -263,7 +265,7 @@ private final class StreamSwipeRecognizer: UIGestureRecognizer {
         // touch down would keep AbsoluteTouchHandler's long-press timer from
         // starting at all. Recognition still cancels that timer before a swipe.
         // The second tap must also reach the existing double-tap drag handler.
-        swipe.delaysTouchesBegan = singlePointMode && settings.longPressAction == "NONE" && settings.doubleTapDragAction == "NONE"
+        swipe.delaysTouchesBegan = singlePointMode && !settings.holdTouchpadEnabled && settings.doubleTapDragAction == "NONE"
         self.singlePointMode = singlePointMode
         self.enabled = enabled
         updateEnabled()
@@ -489,7 +491,8 @@ private final class StreamSwipeRecognizer: UIGestureRecognizer {
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === twoFingerTap { return singlePointMode && enabled }
-        if gestureRecognizer === swipe, (view as? StreamView)?.isDoubleTapDragging() == true {
+        if gestureRecognizer === swipe, let stream = view as? StreamView,
+           stream.isDoubleTapDragging() || stream.isHoldTouchpadActive() {
             return false
         }
         guard (gestureRecognizer === swipe || gestureRecognizer.numberOfTouches == 2),
@@ -520,8 +523,7 @@ private final class StreamSwipeRecognizer: UIGestureRecognizer {
 }
 #endif
 
-/// Reuses the gesture binding parser and ordered key/button release for the
-/// existing Single Point hold timer. AbsoluteTouchHandler controls pulse timing.
+/// Shared input bridge for drag and two-finger tap bindings.
 @objc final class GestureLongPressAction: NSObject {
     private let action: String
     private let engine = GestureActionEngine(

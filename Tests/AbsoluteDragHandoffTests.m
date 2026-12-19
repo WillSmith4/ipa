@@ -14,13 +14,6 @@ static void LiSendMouseButtonEvent(int action, int button) {
     }
 }
 
-@interface GestureLongPressAction : NSObject
-- (void)cancel;
-@end
-@implementation GestureLongPressAction
-- (void)cancel {}
-@end
-
 @interface GestureDoubleTapDragAction : NSObject
 @property int button;
 - (void)begin;
@@ -34,7 +27,6 @@ static void LiSendMouseButtonEvent(int action, int button) {
     BOOL pendingLeftClick, pendingLeftRelease;
     NSTimeInterval leftClickDelay;
     NSTimer *longPressTimer;
-    GestureLongPressAction *longPressAction;
     GestureDoubleTapDragAction *doubleTapDragAction;
 }
 - (instancetype)initWithDelay:(double)delay button:(int)button;
@@ -46,7 +38,6 @@ static void LiSendMouseButtonEvent(int action, int button) {
 - (instancetype)initWithDelay:(double)delay button:(int)button {
     if ((self = [super init])) {
         leftClickDelay = delay;
-        longPressAction = [GestureLongPressAction new];
         doubleTapDragAction = [GestureDoubleTapDragAction new];
         doubleTapDragAction.button = button;
     }

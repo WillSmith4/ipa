@@ -97,7 +97,7 @@
 @property (nonatomic) BOOL muteInBackground;
 @property (nonatomic) BOOL localStreamPanEnabled;
 @property (nonatomic) BOOL localStreamZoomEnabled;
-@property (nonatomic, copy) NSString * longPressAction;
+@property (nonatomic) BOOL holdTouchpadEnabled;
 @property (nonatomic, copy) NSString * doubleTapDragAction;
 @property (nonatomic, copy) NSString * twoFingerTapAction;
 @property (nonatomic, retain) NSNumber * twoFingerSlideSensitivity;

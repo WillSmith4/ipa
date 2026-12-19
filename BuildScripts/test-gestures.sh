@@ -81,6 +81,11 @@ PY
 xcrun clang -fobjc-arc -fblocks -framework Foundation -I "$test_dir" \
   Tests/AbsoluteDragHandoffTests.m -o "$test_dir/absolute-drag-tests"
 "$test_dir/absolute-drag-tests"
+# Exercise the real Single Point touch sequence with synthetic touches and a recording transport.
+sed -n '/^#define LONG_PRESS_ACTIVATION_DELAY/,$p' VoidLink/Input/AbsoluteTouchHandler.m > "$test_dir/AbsoluteHandler.inc"
+xcrun clang -fobjc-arc -fblocks -framework Foundation -framework CoreGraphics -I "$test_dir" \
+  Tests/HoldTouchpadTests.m -o "$test_dir/hold-touchpad-tests"
+"$test_dir/hold-touchpad-tests"
 xcrun momc VoidLink/Limelight.xcdatamodeld "$test_dir/Limelight.momd"
 swiftc Tests/GestureSettingsMigrationTests.swift -import-objc-header VoidLink/Database/GestureSettingsMigration.h -parse-as-library -o "$test_dir/migration-tests"
 "$test_dir/migration-tests" "$test_dir/Limelight.momd" "$test_dir"

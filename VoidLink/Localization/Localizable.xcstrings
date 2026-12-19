@@ -602,13 +602,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Single Point mode, hold one finger still for 0.65 seconds to send the selected key, keyboard combination or mouse click once. The default is MOUSE_RIGHT (right click). Choose Off to disable the gesture or Edit to assign another input. Long Press does not continuously move the cursor. Movement, another finger or cancellation stops the pending hold. Ordinary taps keep their existing behavior."
+            "value": "In Single Point, hold one finger still for 0.65 seconds, then slide it like a touchpad. Lift without clicking. Your next single tap clicks at the saved cursor position, wherever you tap. Other gestures keep that position available. Hold again to adjust it."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W trybie Single Point przytrzymaj jeden palec nieruchomo przez 0,65 s, aby jednorazowo wysłać wybrany klawisz, kombinację lub kliknięcie myszy. Domyślnie jest to MOUSE_RIGHT (prawy klik). Off wyłącza gest, a Edit pozwala przypisać inny input. Przytrzymanie nie prowadzi kursora. Ruch palca, dołożenie kolejnego palca lub anulowanie przerywa oczekiwanie. Zwykłe tapnięcia działają jak dotychczas."
+            "value": "W trybie Single Point przytrzymaj palec nieruchomo przez 0,65 s, a potem przesuwaj go jak po touchpadzie. Podniesienie palca nie powoduje kliknięcia. Następne pojedyncze tapnięcie w dowolnym miejscu kliknie lewym przyciskiem w zapamiętanej pozycji kursora. Inne gesty jej nie kasują. Przytrzymaj ponownie, aby ją poprawić."
           }
         }
       }
@@ -823,13 +823,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Assign scrolling, keys or mouse buttons. Swipe and Rotation always move the cursor; Pinch In, Pinch Out and Long Press do not continuously move it. In Single Point, Swipe first places the cursor at touch down. Touchpad one-finger movement stays relative without teleporting. Pinch and Rotation place it once at the midpoint where the two-finger gesture started, before sending the assigned input. Simultaneous pinch and rotation share that initial position. Swipe uses the same hold as Double Tap and Hold to Drag: keys and mouse buttons stay down until lift or cancellation. In Single Point the cursor follows the finger position; Touchpad stays relative. Pinch and Rotation keep their existing hold behavior."
+            "value": "Assign scrolling, keys or mouse buttons. Swipe and Rotation always move the cursor; Pinch In and Pinch Out do not continuously move it. In Single Point, Swipe first places the cursor at touch down. Touchpad one-finger movement stays relative without teleporting. Pinch and Rotation place it once at the midpoint where the two-finger gesture started, before sending the assigned input. Simultaneous pinch and rotation share that initial position. Swipe uses the same hold as Double Tap and Hold to Drag: keys and mouse buttons stay down until lift or cancellation. In Single Point the cursor follows the finger position; Touchpad stays relative. Pinch and Rotation keep their existing hold behavior."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przypisz przewijanie, klawisze lub przyciski myszy. Przesuwanie jednym palcem i Obrót zawsze poruszają kursorem; Ściśnięcie palców, Rozsunięcie palców i Przytrzymanie nie prowadzą kursora. W Single Point przesuwanie najpierw ustawia kursor w miejscu dotknięcia. W Touchpad ruch jednym palcem pozostaje względny, bez teleportowania. Szczypanie i Obrót jednorazowo ustawiają go na środku między palcami z początku gestu, przed wysłaniem przypisanej akcji. Równoczesne szczypanie i obrót współdzielą tę pozycję startową. Przesuwanie używa tego samego przytrzymania co podwójne tapnięcie i przeciąganie: klawisze i przyciski myszy pozostają wciśnięte do podniesienia palca lub anulowania. W Single Point kursor podąża za pozycją palca, a w Touchpad ruch pozostaje względny. Szczypanie i Obrót zachowują dotychczasową obsługę przytrzymania."
+            "value": "Przypisz przewijanie, klawisze lub przyciski myszy. Przesuwanie jednym palcem i Obrót zawsze poruszają kursorem; Ściśnięcie palców i Rozsunięcie palców nie prowadzą kursora. W Single Point przesuwanie najpierw ustawia kursor w miejscu dotknięcia. W Touchpad ruch jednym palcem pozostaje względny, bez teleportowania. Szczypanie i Obrót jednorazowo ustawiają go na środku między palcami z początku gestu, przed wysłaniem przypisanej akcji. Równoczesne szczypanie i obrót współdzielą tę pozycję startową. Przesuwanie używa tego samego przytrzymania co podwójne tapnięcie i przeciąganie: klawisze i przyciski myszy pozostają wciśnięte do podniesienia palca lub anulowania. W Single Point kursor podąża za pozycją palca, a w Touchpad ruch pozostaje względny. Szczypanie i Obrót zachowują dotychczasową obsługę przytrzymania."
           }
         }
       }
@@ -840,13 +840,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enter any VoidLink key name (letters, digits, SPACE, ENTER, arrows, numpad, media keys), F1-F24, a symbol such as + or -, or a combination such as CTRL+Q or W+D. + / PLUS sends Shift+=; = / EQUALS sends the unshifted key. ADD / SUBTRACT are numpad + / -. Use CTRL+PLUS or CTRL++ for Ctrl and plus. Other symbols follow the US keyboard layout. MOUSE_LEFT, MOUSE_MIDDLE and MOUSE_RIGHT can be combined with keys, e.g. CTRL+MOUSE_MIDDLE, and stay held during moving gestures. Long Press sends one short click/key combination after the hold."
+            "value": "Enter any VoidLink key name (letters, digits, SPACE, ENTER, arrows, numpad, media keys), F1-F24, a symbol such as + or -, or a combination such as CTRL+Q or W+D. + / PLUS sends Shift+=; = / EQUALS sends the unshifted key. ADD / SUBTRACT are numpad + / -. Use CTRL+PLUS or CTRL++ for Ctrl and plus. Other symbols follow the US keyboard layout. MOUSE_LEFT, MOUSE_MIDDLE and MOUSE_RIGHT can be combined with keys, e.g. CTRL+MOUSE_MIDDLE, and stay held during moving gestures."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wpisz dowolną nazwę klawisza VoidLink (litery, cyfry, SPACE, ENTER, strzałki, klawiatura numeryczna, multimedia), F1-F24, znak np. + lub - albo kombinację np. CTRL+Q lub W+D. + / PLUS wysyła Shift+=; = / EQUALS wysyła klawisz bez Shift. ADD / SUBTRACT to + / - z klawiatury numerycznej. Ctrl i plus zapiszesz jako CTRL+PLUS lub CTRL++. Pozostałe znaki odpowiadają układowi klawiatury US. MOUSE_LEFT, MOUSE_MIDDLE i MOUSE_RIGHT można łączyć z klawiszami, np. CTRL+MOUSE_MIDDLE; pozostają wciśnięte podczas gestów ruchowych. Przytrzymanie wysyła jedno krótkie kliknięcie lub kombinację po upływie czasu przytrzymania."
+            "value": "Wpisz dowolną nazwę klawisza VoidLink (litery, cyfry, SPACE, ENTER, strzałki, klawiatura numeryczna, multimedia), F1-F24, znak np. + lub - albo kombinację np. CTRL+Q lub W+D. + / PLUS wysyła Shift+=; = / EQUALS wysyła klawisz bez Shift. ADD / SUBTRACT to + / - z klawiatury numerycznej. Ctrl i plus zapiszesz jako CTRL+PLUS lub CTRL++. Pozostałe znaki odpowiadają układowi klawiatury US. MOUSE_LEFT, MOUSE_MIDDLE i MOUSE_RIGHT można łączyć z klawiszami, np. CTRL+MOUSE_MIDDLE; pozostają wciśnięte podczas gestów ruchowych."
           }
         }
       }
@@ -857,13 +857,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Swipe and Rotation always move the cursor. Rotation uses twist for horizontal motion and movement of both fingers for vertical motion. Pinch only sends its assigned action. Swipe starts at the initial touch position; Pinch and Rotation start at the original midpoint between two fingers. Simultaneous two-finger gestures teleport only once. Long Press has no continuous cursor motion."
+            "value": "Swipe and Rotation always move the cursor. Rotation uses twist for horizontal motion and movement of both fingers for vertical motion. Pinch only sends its assigned action. Swipe starts at the initial touch position; Pinch and Rotation start at the original midpoint between two fingers. Simultaneous two-finger gestures teleport only once."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Przesuwanie jednym palcem i Obrót zawsze poruszają kursorem. Obrót wykorzystuje skręt palców do ruchu poziomego, a przesunięcie obu palców do pionowego. Szczypanie wysyła tylko przypisaną akcję. Przesuwanie zaczyna się w miejscu dotknięcia, a Szczypanie i Obrót na początkowym środku między palcami. Równoczesne gesty dwoma palcami przestawiają kursor tylko raz. Przytrzymanie nie prowadzi kursora."
+            "value": "Przesuwanie jednym palcem i Obrót zawsze poruszają kursorem. Obrót wykorzystuje skręt palców do ruchu poziomego, a przesunięcie obu palców do pionowego. Szczypanie wysyła tylko przypisaną akcję. Przesuwanie zaczyna się w miejscu dotknięcia, a Szczypanie i Obrót na początkowym środku między palcami. Równoczesne gesty dwoma palcami przestawiają kursor tylko raz."
           }
         }
       }

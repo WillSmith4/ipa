@@ -1209,7 +1209,7 @@ final class SettingsItemRegistry: ObservableObject {
     let delayLeftClick = SettingsItemModel<Bool>(id: .delayLeftClick, value: true)
     let localStreamPanEnabled = SettingsItemModel<Bool>(id: .localStreamPanEnabled, value: true)
     let localStreamZoomEnabled = SettingsItemModel<Bool>(id: .localStreamZoomEnabled, value: true)
-    let longPressAction = SettingsItemModel<String>(id: .longPressAction, value: "MOUSE_RIGHT")
+    let holdTouchpadEnabled = SettingsItemModel<Bool>(id: .longPressAction, value: true)
     let doubleTapDragAction = SettingsItemModel<String>(id: .doubleTapDragAction, value: "MOUSE_LEFT")
     let twoFingerTapAction = SettingsItemModel<String>(id: .twoFingerTapAction, value: "MOUSE_RIGHT")
     let twoFingerSlideSensitivity = SettingsItemModel<Double>(id: .twoFingerSlideSensitivity, value: 1)
@@ -1351,7 +1351,7 @@ final class SettingsItemRegistry: ObservableObject {
             delayLeftClick.objectWillChange,
             localStreamPanEnabled.objectWillChange,
             localStreamZoomEnabled.objectWillChange,
-            longPressAction.objectWillChange,
+            holdTouchpadEnabled.objectWillChange,
             doubleTapDragAction.objectWillChange,
             twoFingerTapAction.objectWillChange,
             twoFingerSlideSensitivity.objectWillChange,
@@ -1891,7 +1891,7 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.delayLeftClick.value = snapshot.delayLeftClick
         itemRegistry.localStreamPanEnabled.value = snapshot.localStreamPanEnabled
         itemRegistry.localStreamZoomEnabled.value = snapshot.localStreamZoomEnabled
-        itemRegistry.longPressAction.value = snapshot.longPressAction ?? "MOUSE_RIGHT"
+        itemRegistry.holdTouchpadEnabled.value = snapshot.holdTouchpadEnabled
         itemRegistry.doubleTapDragAction.value = snapshot.doubleTapDragAction ?? "MOUSE_LEFT"
         itemRegistry.twoFingerTapAction.value = snapshot.twoFingerTapAction ?? "MOUSE_RIGHT"
         itemRegistry.twoFingerSlideSensitivity.value = snapshot.twoFingerSlideSensitivity.doubleValue
@@ -2558,10 +2558,7 @@ final class SettingsSession: NSObject, ObservableObject {
                 },
                 distribution: .proportionalToContent
             ),
-            isVisible: { session in
-                session.cameraGesturesAvailable && (model.id != .longPressAction ||
-                    session.itemRegistry.touchMode.value == TouchMode.AbsoluteTouch.rawValue)
-            },
+            isVisible: { $0.cameraGesturesAvailable },
             hasInfo: true
         )
     }
@@ -2639,7 +2636,7 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             toggleItem(\.localStreamPanEnabled, isVisible: { !PublicUtils.isTVOS && $0.itemRegistry.touchMode.value == TouchMode.AbsoluteTouch.rawValue }, hasInfo: true),
             toggleItem(\.localStreamZoomEnabled, isVisible: { !PublicUtils.isTVOS && $0.itemRegistry.touchMode.value == TouchMode.AbsoluteTouch.rawValue }, hasInfo: true),
-            gestureActionItem(\.longPressAction),
+            toggleItem(\.holdTouchpadEnabled, isVisible: { $0.cameraGesturesAvailable }, hasInfo: true),
             gestureActionItem(\.doubleTapDragAction),
             gestureActionItem(\.twoFingerTapAction),
             toggleItem(\.pinchGesture,
@@ -4683,7 +4680,7 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.delayLeftClick = itemRegistry.delayLeftClick.value
         settings.localStreamPanEnabled = itemRegistry.localStreamPanEnabled.value
         settings.localStreamZoomEnabled = itemRegistry.localStreamZoomEnabled.value
-        settings.longPressAction = itemRegistry.longPressAction.value
+        settings.longPressAction = itemRegistry.holdTouchpadEnabled.value ? "TOUCHPAD" : "NONE"
         settings.doubleTapDragAction = itemRegistry.doubleTapDragAction.value
         settings.twoFingerTapAction = itemRegistry.twoFingerTapAction.value
         settings.twoFingerSlideSensitivity = NSNumber(value: itemRegistry.twoFingerSlideSensitivity.value)

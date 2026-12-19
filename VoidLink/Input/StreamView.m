@@ -126,6 +126,7 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
     self->_interactionDelegate = interactionDelegate;
     self->streamAspectRatio = (float)streamConfig.width / (float)streamConfig.height;
     self.streamAspectRatio = self->streamAspectRatio;
+    _streamPixelSize = CGSizeMake(streamConfig.width, streamConfig.height);
     _widgetSizeTransition = keepWidgetSize;
     
     settings = [[[DataManager alloc] init] getSettings];
@@ -1988,7 +1989,10 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
 }
 
 - (void)toggleTouchDisabled:(bool)disabled{
-    if (disabled) [self cancelMouseTouchesForGesture];
+    if (disabled) {
+        [self cancelMouseTouchesForGesture];
+        [self resetHoldTouchpad];
+    }
     touchHandler = disabled ? nil : sessionTouchHandler;
     [cameraGestures setInputEnabled:!disabled && touchMode == AbsoluteTouch];
 }
@@ -2016,6 +2020,19 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
     }
 }
 
+#if !TARGET_OS_TV
+- (BOOL)isHoldTouchpadActive {
+    return [touchHandler isKindOfClass:[AbsoluteTouchHandler class]] &&
+        [(AbsoluteTouchHandler *)touchHandler isHoldTouchpadActive];
+}
+
+- (BOOL)hasPendingHoldTap {
+    return [touchHandler isKindOfClass:[AbsoluteTouchHandler class]] &&
+        [(AbsoluteTouchHandler *)touchHandler hasPendingHoldTap];
+}
+
+#endif
+
 - (BOOL)isDoubleTapDragging {
 #if !TARGET_OS_TV
     if ([touchHandler isKindOfClass:[RelativeTouchHandler class]])
@@ -2028,8 +2045,17 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
 #endif
 }
 
+- (void)resetHoldTouchpad {
+#if !TARGET_OS_TV
+    if ([sessionTouchHandler isKindOfClass:[AbsoluteTouchHandler class]]) {
+        [(AbsoluteTouchHandler *)sessionTouchHandler resetHoldTouchpad];
+    }
+#endif
+}
+
 - (void)cancelStreamGestures {
     [self cancelMouseTouchesForGesture];
+    [self resetHoldTouchpad];
 #if !TARGET_OS_TV
     [cameraGestures cancel];
 #endif

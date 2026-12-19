@@ -20,7 +20,8 @@
     self.parent = settings;
     self.localStreamPanEnabled = settings.localStreamPanEnabled;
     self.localStreamZoomEnabled = settings.localStreamZoomEnabled;
-    self.longPressAction = settings.longPressAction ?: @"MOUSE_RIGHT";
+    // Reuse the saved Off state. Legacy bindings enable the touchpad without firing a hotkey.
+    self.holdTouchpadEnabled = ![settings.longPressAction isEqualToString:@"NONE"];
     self.doubleTapDragAction = settings.doubleTapDragAction ?: @"MOUSE_LEFT";
     self.twoFingerTapAction = settings.twoFingerTapAction ?: @"MOUSE_RIGHT";
     self.twoFingerSlideSensitivity = settings.twoFingerSlideSensitivity ?: @1;

@@ -2,9 +2,8 @@
 
 The gesture bindings live in **Touch Control** in both the SwiftUI settings catalog
 and the legacy UIKit menu. Defaults are pinch in → scroll down, pinch out →
-scroll up, rotation in either direction → MOUSE_MIDDLE, and Long Press →
-MOUSE_RIGHT. Double Tap and Hold to Drag defaults to MOUSE_LEFT in Touchpad and
-Single Point. Long Press is available in Single Point mode. Each action
+scroll up, and rotation in either direction → MOUSE_MIDDLE. Double Tap and Hold to Drag defaults to MOUSE_LEFT in Touchpad and
+Single Point. Each configurable action
 can be disabled, mapped to either wheel direction, or assigned a keyboard chord
 using the existing `CommandManager` key names. `W+D` holds both keys together;
 `CTRL+Q` holds the modifier and key. `MOUSE_LEFT`, `MOUSE_MIDDLE` and `MOUSE_RIGHT`
@@ -34,7 +33,7 @@ other modes retain their built-in magnifier behavior.
 **Swipe (one finger)** recognizes movement beyond the existing touchpad slide
 threshold in any direction. Its assigned input defaults to Off. Cursor movement
 is always on for Swipe and Rotation, even if their assigned input is Off; there
-are no Move Cursor switches. Pinch and Long Press have no continuous cursor
+are no Move Cursor switches. Pinch has no continuous cursor
 movement. At the start of Swipe in Single Point, the cursor is positioned at the original
 finger-down location. Touchpad one-finger motion never teleports: with Swipe Off
 it uses RelativeTouchHandler, and with a binding it sends relative gesture motion. Pinch and Rotation use the midpoint captured when the
@@ -88,15 +87,19 @@ when upgrading. In Single Point they gate the two-finger scroll-view gestures an
 Magnifier widget's translation/zoom, under the existing host-pinch priority rules. Turning either off retains the current framing and saved profile.
 These switches do not change host mouse or camera bindings.
 
-**Long Press** uses the same action selector and key/chord editor as the other
-gestures, with Off inside that selector. Its default is MOUSE_RIGHT. Holding one
-finger stationary for 0.65 seconds sends the selected key/chord or mouse click
-once, keeping the previous short press/release timing. A wheel binding sends one
-notch. Off prevents the timer from starting. There is no separate enable switch
-or cursor-movement switch. Existing disabled settings migrate to Off; enabled
-settings migrate to MOUSE_RIGHT. Ordinary taps and the existing Delay Left Click
-settings are preserved. Cancelling, changing profiles, disabling input or losing
-focus clears pending holds and releases any key/button owned by Long Press.
+**Long Press** is a Single Point switch. It defaults to on. The existing
+longPressAction field stores TOUCHPAD or NONE. Old disabled settings stay off
+and old hotkeys enable pointer motion without sending any assigned input.
+
+Hold still for 0.65 seconds, then slide to move the pointer. Touchpad's movement
+threshold and speed apply to both axes. The client accumulates movement in
+stream pixels to keep the target reproducible even after other gestures.
+Lift without clicking. A second hold continues from the saved point. The next
+single tap clicks there once. Swipe, pinch, rotation, two-finger tap and
+double-tap drag leave the target available. With double-tap drag enabled,
+only the pending tap waits for the remaining double-tap window. With Delay
+Left Click off, an enabled hold defers button down until movement or lift
+to avoid an unintended click. Turning off Long Press restores immediate down.
 
 **Double Tap and Hold to Drag** reuses the original Touchpad test: the second
 finger-down must occur less than 0.2 seconds after the first finger-down, within
@@ -169,8 +172,7 @@ and Long Press. Lifting, another finger or cancellation releases its input.
   release cannot interrupt the new drag. The swipe recognizer delays ordinary
   touch delivery until it knows whether the movement is a swipe only when
   Single Point has both Long Press and Double Tap Drag Off. Otherwise touch down arrives immediately
-  so the existing hold timer and double-tap test can run. A recognized swipe still cancels the hold
-  before sending its binding. The hold timer runs in common run-loop modes so
+  so the existing hold timer and double-tap test can run. A swipe can cancel a pending hold, but cannot take over an active hold. The hold timer runs in common run-loop modes so
   scroll-view touch tracking does not suspend it. Other taps still reach the
   original handler when recognition fails.
 - The Drawing Toolkit is included. Pencil runtime, settings and editors no
@@ -197,15 +199,10 @@ Also check Swipe + MOUSE_MIDDLE, W+D, mixed chords,
 simultaneous pinch/rotation with the same button, full circles in both directions,
 vertical hand translation during rotation (vertical mouse motion with unchanged yaw),
 and taps/double taps when Swipe is Off and when it is enabled. In Single Point,
-verify taps no longer wait for a second tap or turn into a right click, and that
-a stationary 0.65-second hold sends the selected click/chord exactly once, with
-no action when Off. Verify all four Move Cursor switches are absent, Swipe and
-Rotation always move, Pinch never continuously moves, and pinch/rotation teleport
-once to the initial midpoint before sending the selected action.
-Check that movement, a second finger, lift and gesture cancellation stop the hold.
-Repeat with Swipe + MOUSE_RIGHT: a stationary hold must
-click without lifting; movement before the deadline must start only the swipe
-binding and must not generate another right click at the hold deadline.
+verify a 0.65-second hold moves without clicking. Try a swipe, pinch, rotation,
+two-finger tap and double-tap drag before tapping elsewhere. Only the first
+single tap should click the saved position. Repeat a hold to adjust it. Test
+with the switch off and check the same gestures keep their normal behavior.
 Test dragging and long press with Delay Left Click both On and Off.
 The IPA is unsigned and must be signed for installation on an iOS device.
 The gesture tests load the actual CommandManager key map and verify that every

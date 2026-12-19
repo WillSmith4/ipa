@@ -80,7 +80,6 @@
     MenuSectionView *experimentalSection;
     NSMutableSet* hiddenStacks;
     NSArray<UIStackView *> *gestureActionStacks;
-    UIStackView *longPressActionStack;
     UIStackView *doubleTapDragActionStack;
     NSMutableArray<UIStackView *> *viewportActionStacks;
     UIStackView *rotationSensitivityStack;
@@ -956,7 +955,7 @@
 
     currentSettings.localStreamPanEnabled = tempSettings.localStreamPanEnabled;
     currentSettings.localStreamZoomEnabled = tempSettings.localStreamZoomEnabled;
-    currentSettings.longPressAction = tempSettings.longPressAction;
+    currentSettings.longPressAction = tempSettings.holdTouchpadEnabled ? @"TOUCHPAD" : @"NONE";
     currentSettings.doubleTapDragAction = tempSettings.doubleTapDragAction;
     currentSettings.twoFingerTapAction = tempSettings.twoFingerTapAction;
     currentSettings.twoFingerSlideSensitivity = @(twoFingerSlideSensitivitySlider.value);
@@ -1675,9 +1674,9 @@ BOOL isCustomResolution(int resolutionSelected) {
     self.scrollSensitivityStack.hasDynamicLabel = YES;
     [self addSetting:self.scrollSensitivityStack ofId:@"scrollSensitivityStack" to:touchControlSection];
 
-    NSArray *viewportFields = @[@"localStreamPanEnabled", @"localStreamZoomEnabled"];
+    NSArray *viewportFields = @[@"localStreamPanEnabled", @"localStreamZoomEnabled", @"holdTouchpadEnabled"];
     viewportActionStacks = [NSMutableArray array];
-    NSArray *viewportTitles = @[@"Move Stream Image", @"Zoom Stream Image"];
+    NSArray *viewportTitles = @[@"Move Stream Image", @"Zoom Stream Image", @"Long Press"];
     for (NSInteger i = 0; i < viewportFields.count; i++) {
         UILabel *label = [[UILabel alloc] init];
         label.text = [LocalizationHelper localizedStringForKey:viewportTitles[i]];
@@ -1691,7 +1690,9 @@ BOOL isCustomResolution(int resolutionSelected) {
         stack.spacing = self.pinchGestureStack.spacing;
         stack.alignment = self.pinchGestureStack.alignment;
         stack.hasInfoTag = YES;
-        [self addSetting:stack ofId:[viewportFields[i] stringByAppendingString:@"Stack"] to:touchControlSection];
+        NSString *identifier = [viewportFields[i] isEqualToString:@"holdTouchpadEnabled"]
+            ? @"longPressActionStack" : [viewportFields[i] stringByAppendingString:@"Stack"];
+        [self addSetting:stack ofId:identifier to:touchControlSection];
         [viewportActionStacks addObject:stack];
     }
 
@@ -1703,8 +1704,8 @@ BOOL isCustomResolution(int resolutionSelected) {
     [self addSetting:self.pinchSensitivityStack ofId:@"pinchSensitivityStack" to:touchControlSection];
 
     NSMutableArray *actionStacks = [NSMutableArray array];
-    NSArray *gestureFields = @[@"pinchInAction", @"pinchOutAction", @"rotationAction", @"swipeAction", @"longPressAction", @"doubleTapDragAction", @"twoFingerTapAction"];
-    NSArray *gestureTitles = @[@"Pinch In", @"Pinch Out", @"Rotation", @"Swipe", @"Long Press", @"Double Tap and Hold to Drag", @"Two-Finger Tap"];
+    NSArray *gestureFields = @[@"pinchInAction", @"pinchOutAction", @"rotationAction", @"swipeAction", @"doubleTapDragAction", @"twoFingerTapAction"];
+    NSArray *gestureTitles = @[@"Pinch In", @"Pinch Out", @"Rotation", @"Swipe", @"Double Tap and Hold to Drag", @"Two-Finger Tap"];
     for (NSInteger i = 0; i < gestureFields.count; i++) {
         UILabel *label = [[UILabel alloc] init];
         label.text = [LocalizationHelper localizedStringForKey:gestureTitles[i]];
@@ -1724,8 +1725,7 @@ BOOL isCustomResolution(int resolutionSelected) {
         stack.alignment = self.pinchGestureStack.alignment;
         stack.hasInfoTag = YES;
         [self addSetting:stack ofId:[gestureFields[i] stringByAppendingString:@"Stack"] to:touchControlSection];
-        if ([gestureFields[i] isEqualToString:@"longPressAction"]) longPressActionStack = stack;
-        else if ([gestureFields[i] isEqualToString:@"doubleTapDragAction"]) doubleTapDragActionStack = stack;
+        if ([gestureFields[i] isEqualToString:@"doubleTapDragAction"]) doubleTapDragActionStack = stack;
         else [actionStacks addObject:stack];
     }
     gestureActionStacks = actionStacks;
@@ -4278,7 +4278,6 @@ BOOL isCustomResolution(int resolutionSelected) {
     [self setHidden:(sender.selectedSegmentIndex!=RelativeTouch
                      && sender.selectedSegmentIndex!=AbsoluteTouch) forStack:self.scrollSensitivityStack];*/
     
-    [self setHidden:sender.selectedSegmentIndex!=AbsoluteTouch forStack:longPressActionStack];
     [self setHidden:sender.selectedSegmentIndex!=AbsoluteTouch forStack:doubleTapDragActionStack];
     for (UIStackView *stack in viewportActionStacks) [self setHidden:sender.selectedSegmentIndex!=AbsoluteTouch forStack:stack];
     [self setHidden:sender.selectedSegmentIndex!=AbsoluteTouch forStack:self.passthroughGesturesStack];

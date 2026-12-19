@@ -13,8 +13,9 @@
 #import "VoidLink-Swift.h"
 
 #include <Limelight.h>
+#include "../../moonlight-common/OrderedMousePosition.h"
 
-// How long the finger must be stationary to trigger the assigned action
+// How long the finger must be stationary to start relative pointer movement
 #define LONG_PRESS_ACTIVATION_DELAY 0.650f
 
 // How far the finger can move before it cancels the pending hold
@@ -62,7 +63,16 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     UInt8 currentTouchesCount;
     
     bool longPressTriggered;
-    GestureLongPressAction *longPressAction;
+    BOOL holdTouchpadEnabled;
+    CGFloat pointerSpeed, slideThreshold;
+    CGPoint holdOrigin, previousSample, holdCursor;
+    BOOL holdMoving;
+    // A completed hold survives other gestures. Only a confirmed single tap
+    // consumes it. Keep the in-progress hold separate in case UIKit cancels it.
+    BOOL hasHoldTarget, tapCandidate, possibleDoubleDrag;
+    CGPoint holdTarget;
+    NSTimer *tapConfirmationTimer;
+    NSTimer *holdClickRelease;
     GestureDoubleTapDragAction *doubleTapDragAction;
     NSTimeInterval doubleTapTimestamp;
     CGPoint doubleTapLocation;
@@ -78,7 +88,9 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     passthroughGestures = settings.passthroughGestures;
     
     _delayMouseLeftClick = settings.delayLeftClick;
-    longPressAction = [[GestureLongPressAction alloc] initWithAction:settings.longPressAction ?: @"MOUSE_RIGHT"];
+    holdTouchpadEnabled = settings.holdTouchpadEnabled;
+    pointerSpeed = settings.mousePointerVelocityFactor.floatValue;
+    slideThreshold = settings.relativeTouchSlideThreshold.floatValue;
     doubleTapDragAction = [[GestureDoubleTapDragAction alloc] initWithAction:settings.doubleTapDragAction ?: @"MOUSE_LEFT"];
     // _delayMouseLeftClick = true;
     dragButtonDown = false;
@@ -97,7 +109,7 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
 }
 
 - (BOOL)isDoubleTapDragging {
-    return doubleTapDragAction.dragging;
+    return doubleTapDragAction.dragging || possibleDoubleDrag;
 }
 
 - (void)beginDoubleTapDrag {
@@ -109,32 +121,122 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     inputGeneration++;
     [longPressTimer invalidate];
     longPressTimer = nil;
-    [longPressAction cancel];
     [doubleTapDragAction begin];
 }
 
+- (BOOL)isHoldTouchpadActive {
+    return longPressTriggered;
+}
+
+- (BOOL)hasPendingHoldTap {
+    return hasHoldTarget;
+}
+
+- (void)resetHoldTouchpad {
+    hasHoldTarget = NO;
+    [tapConfirmationTimer invalidate];
+    tapConfirmationTimer = nil;
+    [holdClickRelease fire];
+}
+
+- (void)sendOrderedHoldPosition:(CGPoint)point {
+    CGSize size = streamView.streamPixelSize;
+    LiSendMousePositionEventOrdered(point.x, point.y, size.width, size.height);
+}
+
 - (void)onLongPressStart:(NSTimer*)timer {
-    NSUInteger generation = inputGeneration;
-    // Raise the legacy drag and send the selected stationary-hold action.
-    if (!longPressAction.enabled || multiTouchesDetected) return;
-    
-    if([self touchDidntMoveOnScreen:movingTouchLocation]){
-        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
-        if(mouseButtonForCursorMove!=BUTTON_LEFT) LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, mouseButtonForCursorMove);
-        longPressTriggered = true;
-        [longPressAction press];
-        dispatch_time_t delayShort = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.01 * NSEC_PER_SEC));
-        dispatch_after(delayShort, dispatch_get_main_queue(), ^{
-            if (generation != self->inputGeneration) return;
-            [self->longPressAction cancel];
-        });
+    if (timer != longPressTimer || !holdTouchpadEnabled || !capturedTouch ||
+        multiTouchesDetected || dragButtonDown || ![self touchDidntMoveOnScreen:movingTouchLocation]) return;
+
+    longPressTriggered = true;
+    doubleTapTimestamp = 0;
+    holdMoving = NO;
+    holdOrigin = movingTouchLocation;
+    if (hasHoldTarget) {
+        holdCursor = holdTarget;
+        [self sendOrderedHoldPosition:holdCursor];
+    } else {
+        CGPoint point = [streamView adjustCoordinatesForVideoArea:holdOrigin];
+        CGSize area = [streamView getVideoAreaSize];
+        CGSize size = streamView.streamPixelSize;
+        holdCursor = CGPointMake(round(MIN(1, floor(point.x) / MAX(1, floor(area.width) - 1)) * (size.width - 1)),
+                                 round(MIN(1, floor(point.y) / MAX(1, floor(area.height) - 1)) * (size.height - 1)));
     }
 }
 
+- (void)moveHoldTouchpad:(CGPoint)point {
+    // Match RelativeTouchHandler's dead zone, first sample and integer deltas.
+    if (!holdMoving) {
+        if ([self isAdjacentPoints:point from:holdOrigin tolerance:slideThreshold]) return;
+        previousSample = point;
+        holdMoving = YES;
+        return;
+    }
+    int dx = (point.x - previousSample.x) * 1.35 * pointerSpeed;
+    int dy = (point.y - previousSample.y) * 1.35 * pointerSpeed;
+    if (!dx && !dy) return;
+    previousSample = point;
+    // The host never reports the result of relative mouse acceleration. Apply
+    // the deltas in stream pixels so another gesture can move away and we can
+    // still reproduce the exact same point before the click.
+    CGSize size = streamView.streamPixelSize;
+    holdCursor.x = MIN(size.width - 1, MAX(0, holdCursor.x + dx));
+    holdCursor.y = MIN(size.height - 1, MAX(0, holdCursor.y + dy));
+    LiSendMousePositionEvent(holdCursor.x, holdCursor.y, size.width, size.height);
+}
+
+- (void)confirmHoldTap {
+    [tapConfirmationTimer invalidate];
+    tapConfirmationTimer = nil;
+    if (!hasHoldTarget) return;
+    hasHoldTarget = NO;
+    doubleTapTimestamp = 0;
+    lastTouchUp = nil;
+    [self sendOrderedHoldPosition:holdTarget];
+    LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+    holdClickRelease = [NSTimer timerWithTimeInterval:0.03 target:self
+        selector:@selector(releaseHoldClick:) userInfo:nil repeats:NO];
+    [[NSRunLoop mainRunLoop] addTimer:holdClickRelease forMode:NSRunLoopCommonModes];
+}
+
+- (void)releaseHoldClick:(NSTimer *)timer {
+    holdClickRelease = nil;
+    LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+}
+
+- (void)startPendingDoubleDrag {
+    [tapConfirmationTimer invalidate];
+    tapConfirmationTimer = nil;
+    possibleDoubleDrag = tapCandidate = NO;
+    [streamView updateSwipeDragCursorLocation:touchBeganLocation];
+    pendingLeftClick = YES;
+    [self beginDoubleTapDrag];
+}
+
+- (void)resolveHoldTap:(NSTimer *)timer {
+    if (possibleDoubleDrag) [self startPendingDoubleDrag];
+    else [self confirmHoldTap];
+}
+
+- (void)scheduleHoldTapResolution:(NSTimeInterval)delay {
+    if (delay <= 0) {
+        [self confirmHoldTap];
+        return;
+    }
+    tapConfirmationTimer = [NSTimer timerWithTimeInterval:delay target:self
+        selector:@selector(resolveHoldTap:) userInfo:nil repeats:NO];
+    [[NSRunLoop mainRunLoop] addTimer:tapConfirmationTimer forMode:NSRunLoopCommonModes];
+}
+
 - (void)touchesBegan:(NSSet *)touches withEvent:(UIEvent *)event {
+    if (!touches.count) return;
+    [holdClickRelease fire];
     longPressTriggered = false;
 
     if([UITouchUtil touchesIn:streamView from:event].count>=2){
+        [tapConfirmationTimer invalidate];
+        tapConfirmationTimer = nil;
+        possibleDoubleDrag = tapCandidate = NO;
         [doubleTapDragAction cancel];
         doubleTapTimestamp = 0;
         multiTouchesDetected = true;
@@ -162,28 +264,42 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     NSTimeInterval now = CACurrentMediaTime();
     BOOL doubleTapDrag = doubleTapDragAction.enabled &&
         [GestureDoubleTapDetection isQuickTapFrom:doubleTapLocation to:touchLocation elapsed:now - doubleTapTimestamp];
+    if (tapConfirmationTimer) {
+        [tapConfirmationTimer invalidate];
+        tapConfirmationTimer = nil;
+        if (doubleTapDrag) {
+            // A second quick tap may still end without dragging. Give a
+            // sustained second touch or movement priority over a single tap.
+            possibleDoubleDrag = YES;
+            [self scheduleHoldTapResolution:leftClickTimeThreshold];
+        } else {
+            [self confirmHoldTap];
+            [holdClickRelease fire];
+        }
+    }
+    tapCandidate = hasHoldTarget;
     doubleTapTimestamp = now;
     doubleTapLocation = touchLocation;
     
     touchBeganTimeStamp = capturedTouch.timestamp;
     
     // Don't reposition for finger down events within the deadzone. This makes double-clicking easier.
-    if (capturedTouch.timestamp - lastTouchUp.timestamp > DOUBLE_TAP_DEAD_ZONE_DELAY ||
+    if (!tapCandidate && (capturedTouch.timestamp - lastTouchUp.timestamp > DOUBLE_TAP_DEAD_ZONE_DELAY ||
         sqrt(pow((touchLocation.x / streamView.bounds.size.width) - (lastTouchUpLocation.x / streamView.bounds.size.width), 2) +
-             pow((touchLocation.y / streamView.bounds.size.height) - (lastTouchUpLocation.y / streamView.bounds.size.height), 2)) > DOUBLE_TAP_DEAD_ZONE_DELTA) {
+             pow((touchLocation.y / streamView.bounds.size.height) - (lastTouchUpLocation.y / streamView.bounds.size.height), 2)) > DOUBLE_TAP_DEAD_ZONE_DELTA)) {
        if(!multiTouchesDetected) [streamView updateCursorLocation:touchLocation isMouse:NO];
     }
     
     // Press the left button down
-    if(doubleTapDrag) {
+    if(doubleTapDrag && !possibleDoubleDrag) {
         [self beginDoubleTapDrag];
     }
-    else if(!_delayMouseLeftClick){
+    else if(!_delayMouseLeftClick && !holdTouchpadEnabled){
         LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT); //deprecated
     }
     
     // Off disables the existing stationary-hold timer.
-    if (longPressAction.enabled && !doubleTapDrag) {
+    if (holdTouchpadEnabled && !doubleTapDrag) {
         longPressTimer = [NSTimer timerWithTimeInterval:LONG_PRESS_ACTIVATION_DELAY
                                                         target:self
                                                       selector:@selector(onLongPressStart:)
@@ -229,11 +345,24 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
         if(passthroughGestures) [TouchPadGestureHandler handleGestureIn:streamView with:event];
     }
      
-    if(currentTouchesCount > 1) return;
+    if(currentTouchesCount > 1 || multiTouchesDetected) return;
     
     if(![currentTouches containsObject:capturedTouch]) return;
     
     movingTouchLocation = [capturedTouch locationInView:streamView];
+    if (longPressTriggered) {
+        [self moveHoldTouchpad:movingTouchLocation];
+        return;
+    }
+    if (tapCandidate) {
+        if ([self touchDidntMoveOnScreen:movingTouchLocation]) return;
+        if (possibleDoubleDrag) [self startPendingDoubleDrag];
+        else {
+            tapCandidate = NO;
+            doubleTapTimestamp = 0;
+            [streamView updateSwipeDragCursorLocation:touchBeganLocation];
+        }
+    }
     if (doubleTapDragAction.dragging) {
         // Single Point keeps absolute pointer movement, with the selected drag
         // input already held. Do not start a second long-press/swipe action.
@@ -241,6 +370,16 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
         return;
     }
     
+    // With immediate clicks enabled, defer the down only until this finger
+    // becomes a drag or lifts. A stationary hold must never press a button.
+    if (holdTouchpadEnabled && !_delayMouseLeftClick && !dragButtonDown &&
+        ![self touchDidntMoveOnScreen:movingTouchLocation]) {
+        [longPressTimer invalidate];
+        longPressTimer = nil;
+        LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+        dragButtonDown = true;
+    }
+
     if (sqrt(pow((movingTouchLocation.x / streamView.bounds.size.width) - (lastTouchDownLocation.x / streamView.bounds.size.width), 2) +
              pow((movingTouchLocation.y / streamView.bounds.size.height) - (lastTouchDownLocation.y / streamView.bounds.size.height), 2)) > LONG_PRESS_ACTIVATION_DELTA) {
         // Moved too far since touch down. Cancel the long press timer.
@@ -255,15 +394,15 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
         }
     }
     
-   if(!longPressTriggered) [streamView updateCursorLocation:movingTouchLocation isMouse:NO];
+    [streamView updateCursorLocation:movingTouchLocation isMouse:NO];
 }
 
 - (void)touchesEnded:(NSSet *)touches withEvent:(UIEvent *)event {
-    [longPressAction cancel];
     [longPressTimer invalidate];
     longPressTimer = nil;
     if (doubleTapDragAction.dragging && [touches containsObject:capturedTouch]) {
         [doubleTapDragAction cancel];
+        if (hasHoldTarget) doubleTapTimestamp = 0;
         lastTouchUp = capturedTouch;
         lastTouchUpLocation = [capturedTouch locationInView:streamView];
         capturedTouch = nil;
@@ -290,23 +429,52 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
         // Remember this last touch for touch-down deadzoning
         CGPoint touchEndLocation = [capturedTouch locationInView:streamView];
         
+        if (longPressTriggered) {
+            holdTarget = holdCursor;
+            hasHoldTarget = YES;
+            longPressTriggered = tapCandidate = NO;
+            capturedTouch = nil;
+            return;
+        }
+        if (tapCandidate) {
+            tapCandidate = NO;
+            if (possibleDoubleDrag) {
+                possibleDoubleDrag = NO;
+                [self confirmHoldTap];
+                [holdClickRelease fire];
+                [streamView updateSwipeDragCursorLocation:touchEndLocation];
+            } else {
+                if ((!_delayMouseLeftClick || CACurrentMediaTime() - touchBeganTimeStamp < leftClickTimeThreshold) &&
+                    [self touchDidntMoveOnScreen:touchEndLocation]) {
+                    // Only this one tap needs to rule out double-tap drag.
+                    NSTimeInterval remaining = GestureDoubleTapDetection.interval - (CACurrentMediaTime() - doubleTapTimestamp);
+                    [self scheduleHoldTapResolution:doubleTapDragAction.enabled ? remaining : 0];
+                } else {
+                    doubleTapTimestamp = 0;
+                }
+                capturedTouch = nil;
+                return;
+            }
+        }
         if(_delayMouseLeftClick){
             if(CACurrentMediaTime()-touchBeganTimeStamp<leftClickTimeThreshold) {
                 if(CACurrentMediaTime()-lastTouchUp.timestamp<0.15
                    && ![self isAdjacentPoints:touchEndLocation from:lastTouchUpLocation tolerance:30]) [streamView updateCursorLocation:touchEndLocation isMouse:NO];
-                if([self touchDidntMoveOnScreen:touchEndLocation] && !longPressTriggered) [self sendShortMouseLeftButtonClickEvent];
+                if([self touchDidntMoveOnScreen:touchEndLocation]) [self sendShortMouseLeftButtonClickEvent];
             }
-            else if(!longPressTriggered){
+            else{
                     LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
                     if(mouseButtonForCursorMove!=BUTTON_LEFT) LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, mouseButtonForCursorMove);
                     LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
             }
         }
         else{
+            if (holdTouchpadEnabled && !dragButtonDown) {
+                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
+            }
             // Left button up on finger up
             LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
 
-            // Raise right button too in case we triggered a long press gesture
             LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
         }
                 
@@ -319,10 +487,13 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
 
 - (void)touchesCancelled:(NSSet *)touches withEvent:(UIEvent *)event {
     inputGeneration++;
+    [tapConfirmationTimer invalidate];
+    tapConfirmationTimer = nil;
+    [holdClickRelease fire];
+    longPressTriggered = possibleDoubleDrag = tapCandidate = NO;
     [doubleTapDragAction cancel];
     doubleTapTimestamp = 0;
     pendingLeftClick = pendingLeftRelease = NO;
-    [longPressAction cancel];
     // Recognition of a camera gesture is a cancellation, never a click.
     [longPressTimer invalidate];
     longPressTimer = nil;

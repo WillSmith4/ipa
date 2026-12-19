@@ -52,6 +52,7 @@
 - (void)cancelMouseTouchesForGesture;
 - (void)configureStreamGestures;
 - (BOOL)isDoubleTapDragging;
+@property (nonatomic, readonly) CGSize streamPixelSize;
 
 - (void) reloadLegacyWidgets:(OSCProfile* )profile;
 - (void) setOnScreenControls;
@@ -89,6 +90,8 @@
 
 #if !TARGET_OS_TV
 - (void) updateCursorLocation:(CGPoint)location isMouse:(BOOL)isMouse;
+- (BOOL)isHoldTouchpadActive;
+- (BOOL)hasPendingHoldTap;
 - (void)updateSwipeDragCursorLocation:(CGPoint)location;
 #endif
 

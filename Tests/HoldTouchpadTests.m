@@ -1,0 +1,218 @@
+#import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <stdbool.h>
+#import <assert.h>
+#import <math.h>
+
+// Use a deterministic clock and fire the handler's own timers without sleeping.
+static double now = 100;
+static double CACurrentMediaTime(void) { return now; }
+enum { BUTTON_LEFT = 1, BUTTON_RIGHT = 3, BUTTON_ACTION_PRESS = 7, BUTTON_ACTION_RELEASE = 8 };
+static CGPoint cursor, click;
+static int positions, presses, releases;
+static void LiSendMouseButtonEvent(int action, int button) {
+    if (action == BUTTON_ACTION_PRESS) {
+        assert(button == BUTTON_LEFT);
+        click = cursor;
+        presses++;
+    } else if (button == BUTTON_LEFT) releases++;
+}
+static void LiSendMousePositionEvent(short x, short y, short w, short h) {
+    assert(x >= 0 && x < w && y >= 0 && y < h);
+    cursor = CGPointMake(x, y);
+    positions++;
+}
+#define LiSendMousePositionEventOrdered LiSendMousePositionEvent
+
+@interface StreamView : NSObject
+@end
+@implementation StreamView
+- (CGSize)streamPixelSize { return CGSizeMake(1000, 800); }
+- (CGRect)bounds { return CGRectMake(0, 0, 1000, 800); }
+- (CGSize)getVideoAreaSize { return self.bounds.size; }
+- (CGPoint)adjustCoordinatesForVideoArea:(CGPoint)p { return p; }
+- (void)updateCursorLocation:(CGPoint)p isMouse:(BOOL)mouse { cursor = p; positions++; }
+- (void)updateSwipeDragCursorLocation:(CGPoint)p { cursor = p; positions++; }
+@end
+@interface UIScreen : NSObject @end
+@implementation UIScreen
++ (instancetype)mainScreen { return [self new]; }
+- (CGRect)bounds { return CGRectMake(0, 0, 1000, 800); }
+@end
+@interface UITouch : NSObject
+@property CGPoint point;
+@property NSTimeInterval timestamp;
+@end
+@implementation UITouch
+- (CGPoint)locationInView:(StreamView *)view { return self.point; }
+@end
+typedef NSSet UIEvent;
+@interface UITouchUtil : NSObject @end
+@implementation UITouchUtil
++ (NSSet *)touchesIn:(StreamView *)view from:(UIEvent *)event { return event; }
+@end
+@interface TemporarySettings : NSObject
+@property BOOL passthroughGestures, delayLeftClick, holdTouchpadEnabled;
+@property (copy) NSString *doubleTapDragAction;
+@property (strong) NSNumber *edgeSlidingSensitivity, *leftClickDelayMs, *relativeTouchSlideThreshold, *mousePointerVelocityFactor;
+@end
+@implementation TemporarySettings @end
+@interface TouchPadGestureHandler : NSObject @end
+@implementation TouchPadGestureHandler
++ (void)cancel {}
++ (void)handleGestureIn:(StreamView *)view with:(UIEvent *)event {}
+@end
+@interface GestureDoubleTapDetection : NSObject @end
+@implementation GestureDoubleTapDetection
++ (double)interval { return 0.2; }
++ (BOOL)isQuickTapFrom:(CGPoint)a to:(CGPoint)b elapsed:(double)t {
+    return t < self.interval && hypot(a.x - b.x, a.y - b.y) <= 300;
+}
+@end
+@interface GestureDoubleTapDragAction : NSObject
+@property BOOL enabled, dragging;
+@end
+@implementation GestureDoubleTapDragAction
+- (instancetype)initWithAction:(NSString *)action {
+    if ((self = [super init])) self.enabled = ![action isEqualToString:@"NONE"];
+    return self;
+}
+- (void)begin { self.dragging = YES; LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT); }
+- (void)cancel {
+    if (self.dragging) LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+    self.dragging = NO;
+}
+@end
+@interface AbsoluteTouchHandler : NSObject @end
+#include "AbsoluteHandler.inc"
+
+static StreamView *view;
+static AbsoluteTouchHandler *handler;
+static UITouch *touch;
+static NSSet *single;
+static void down(int x, int y) {
+    touch = [UITouch new];
+    touch.point = CGPointMake(x, y);
+    touch.timestamp = now;
+    single = [NSSet setWithObject:touch];
+    [handler touchesBegan:single withEvent:single];
+}
+static void moveTo(int x, int y) {
+    touch.point = CGPointMake(x, y);
+    [handler touchesMoved:single withEvent:single];
+}
+static void lift(void) {
+    now += 0.04;
+    [handler touchesEnded:single withEvent:single];
+}
+static void fire(NSString *key) {
+    NSTimer *timer = [handler valueForKey:key];
+    assert(timer.valid);
+    [timer fire];
+}
+static void hold(void) {
+    now += 0.65;
+    fire(@"longPressTimer");
+    assert([handler isHoldTouchpadActive]);
+}
+static void verifyTap(CGPoint target, BOOL doubleEnabled) {
+    now += 1;
+    int before = presses, previous = positions;
+    down(700, 500);
+    moveTo(701, 501);
+    assert(positions == previous);
+    lift();
+    if (doubleEnabled) {
+        assert(before == presses);
+        fire(@"tapConfirmationTimer");
+    }
+    assert(presses == before + 1 && CGPointEqualToPoint(click, target));
+    assert(![handler hasPendingHoldTap]);
+    fire(@"holdClickRelease");
+    now += 1;
+    down(400, 300);
+    assert(CGPointEqualToPoint(cursor, CGPointMake(400, 300)));
+    lift();
+    [handler touchesCancelled:single withEvent:nil];
+}
+int main(void) {
+    @autoreleasepool {
+        view = [StreamView new];
+        TemporarySettings *settings = [TemporarySettings new];
+        settings.relativeTouchSlideThreshold = @6;
+        settings.mousePointerVelocityFactor = @2;
+        for (int i = 0; i < 4; i++) {
+            BOOL doubleEnabled = (i & 1) != 0;
+            settings.doubleTapDragAction = doubleEnabled ? @"MOUSE_LEFT" : @"NONE";
+            settings.delayLeftClick = (i & 2) != 0;
+            settings.holdTouchpadEnabled = YES;
+            handler = [[AbsoluteTouchHandler alloc] initWithView:view andSettings:settings];
+            presses = releases = 0;
+            down(100, 200);
+            hold();
+            moveTo(104, 204);
+            moveTo(110, 210);
+            assert(CGPointEqualToPoint(cursor, CGPointMake(100, 200)));
+            moveTo(120, 190);
+            lift();
+            CGPoint target = CGPointMake(127, 146);
+            assert(CGPointEqualToPoint(cursor, target) && !presses && !releases);
+            assert(![handler isHoldTouchpadActive] && [handler hasPendingHoldTap]);
+
+            // A two-finger tap followed by UIKit camera/swipe cancellation.
+            down(310, 120);
+            NSSet *pair = [single setByAddingObject:[UITouch new]];
+            [handler touchesBegan:pair withEvent:pair];
+            [handler touchesEnded:pair withEvent:pair];
+            down(350, 240);
+            [handler touchesCancelled:single withEvent:nil];
+            cursor = CGPointMake(800, 600);
+            assert(!presses && [handler hasPendingHoldTap]);
+            // Legacy MOUSE_LEFT swipe is handled without UIKit cancellation.
+            down(200, 300);
+            now += 0.15;
+            moveTo(450, 450);
+            lift();
+            assert([handler hasPendingHoldTap]);
+            if (doubleEnabled) {
+                down(300, 300);
+                lift();
+                down(310, 310);
+                moveTo(400, 350);
+                assert([handler isDoubleTapDragging]);
+                lift();
+                assert([handler hasPendingHoldTap] && ![handler isDoubleTapDragging]);
+            }
+            verifyTap(target, doubleEnabled);
+
+            down(100, 100);
+            hold();
+            lift();
+            down(600, 500);
+            hold();
+            moveTo(620, 510);
+            moveTo(630, 520);
+            lift();
+            verifyTap(CGPointMake(127, 127), doubleEnabled);
+
+            down(120, 130);
+            hold();
+            lift();
+            down(650, 540);
+            lift();
+            [handler touchesCancelled:single withEvent:nil];
+            [handler resetHoldTouchpad];
+            assert(![handler hasPendingHoldTap] && ![handler valueForKey:@"tapConfirmationTimer"]);
+        }
+        settings.holdTouchpadEnabled = NO;
+        settings.delayLeftClick = NO;
+        handler = [[AbsoluteTouchHandler alloc] initWithView:view andSettings:settings];
+        presses = 0;
+        down(100, 100);
+        assert(presses == 1 && ![handler valueForKey:@"longPressTimer"]);
+        lift();
+        assert(![handler hasPendingHoldTap]);
+        puts("Single Point hold touchpad tests passed");
+    }
+    return 0;
+}
