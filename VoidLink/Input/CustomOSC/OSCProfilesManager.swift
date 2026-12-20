@@ -53,6 +53,7 @@ class OSCProfilesManager: NSObject {
         NSMutableData.self,
         NSMutableArray.self,
         OSCProfile.self,
+        OSCProfileControls.self,
         OnScreenButtonState.self,
     ]
 
@@ -84,6 +85,10 @@ class OSCProfilesManager: NSObject {
     private func persistProfiles(_ profiles: NSMutableArray) {
         let profilesEncoded = encodedProfiles(from: profiles)
         persistEncodedProfiles(profilesEncoded)
+        let selected = profiles.compactMap { $0 as? OSCProfile }.last(where: { $0.isSelected })
+        if let selected {
+            StatusBarPreferences.shared.alwaysHideStatusBar = selected.controls.alwaysHideStatusBar
+        }
     }
 
     func persistProfileOrder(_ orderedProfiles: NSMutableArray) {
@@ -181,6 +186,7 @@ class OSCProfilesManager: NSObject {
         let localProfiles = getAllProfiles().mutableCopy() as? NSMutableArray ?? NSMutableArray()
         let profilesDecoded = decodeProfiles(from: profilesEncoded)
         guard profilesDecoded.count == profilesEncoded.count, profilesDecoded.count > 0 else { return nil }
+        _ = migrateControls(in: profilesDecoded)
         // Import creates local profiles; it must not reuse the identity of a source or an earlier import.
         for case let profile as OSCProfile in profilesDecoded { profile.profileIdentifier = UUID().uuidString }
         let importedProfiles = profilesDecoded.compactMap { $0 as? OSCProfile }
@@ -238,7 +244,7 @@ class OSCProfilesManager: NSObject {
             }
         }
         
-        persistEncodedProfiles(encodedProfiles(from: profilesDecoded))
+        persistProfiles(profilesDecoded)
         return assignedProfile?.profileIdentifier
     }
 
@@ -312,6 +318,35 @@ class OSCProfilesManager: NSObject {
     }
      */
 
+    // Before profiles included controls, both touch modes shared one pinch pair.
+    // Read the old settings only once per legacy archive, never for a modern one.
+    private func migrateControls(in profiles: NSMutableArray) -> Bool {
+        let legacy = profiles.compactMap { $0 as? OSCProfile }.filter { $0.needsControlsMigration }
+        guard !legacy.isEmpty, let old = DataManager().getSettings() else { return false }
+        let hidden = StatusBarPreferences.shared.alwaysHideStatusBar
+        for profile in legacy {
+            let controls = profile.controls
+            controls.enablePinch = old.enablePinch
+            controls.touchpadCtrlDownForPinch = old.ctrlDownForPinch
+            controls.singlePointCtrlDownForPinch = old.ctrlDownForPinch
+            controls.touchpadPinchSensitivity = old.pinchSensitivity?.doubleValue ?? 1
+            controls.singlePointPinchSensitivity = controls.touchpadPinchSensitivity
+            controls.scrollSensitivity = old.scrollSensitivity?.doubleValue ?? 1
+            controls.passthroughGestures = old.passthroughGestures
+            controls.holdTouchpadEnabled = old.holdTouchpadEnabled
+            controls.twoFingerSlideSensitivity = old.twoFingerSlideSensitivity?.doubleValue ?? 1
+            controls.rotationSensitivity = old.rotationSensitivity?.doubleValue ?? 1
+            controls.doubleTapDragAction = old.doubleTapDragAction ?? controls.doubleTapDragAction
+            controls.twoFingerTapAction = old.twoFingerTapAction ?? controls.twoFingerTapAction
+            controls.swipeAction = old.swipeAction ?? controls.swipeAction
+            controls.pinchInAction = old.pinchInAction ?? controls.pinchInAction
+            controls.pinchOutAction = old.pinchOutAction ?? controls.pinchOutAction
+            controls.rotationAction = old.rotationAction ?? controls.rotationAction
+            controls.alwaysHideStatusBar = hidden
+        }
+        return true
+    }
+
     func getAllProfiles() -> NSMutableArray {
         guard
             let profilesArrayEncoded = UserDefaults.standard.object(forKey: Self.profilesDefaultsKey) as? Data,
@@ -322,7 +357,7 @@ class OSCProfilesManager: NSObject {
         }
 
         let profilesDecoded = decodeProfiles(from: profilesEncoded)
-        var migrated = false
+        var migrated = migrateControls(in: profilesDecoded)
         var identifiers = Set<String>()
         for case let profile as OSCProfile in profilesDecoded {
             if let identifier = profile.profileIdentifier, !identifier.isEmpty, identifiers.insert(identifier).inserted { continue }
@@ -330,7 +365,7 @@ class OSCProfilesManager: NSObject {
             identifiers.insert(profile.profileIdentifier!)
             migrated = true
         }
-        if migrated { persistProfiles(profilesDecoded) }
+        if migrated && profilesDecoded.count == profilesEncoded.count { persistProfiles(profilesDecoded) }
         currentProfiles = profilesDecoded
         return profilesDecoded
     }

@@ -11,6 +11,8 @@
 
 #import "TemporarySettings.h"
 #import "OnScreenControls.h"
+#import "OSCProfile.h"
+#import "DataManager.h"
 
 @implementation TemporarySettings
 
@@ -236,6 +238,29 @@
 #endif
     
     return self;
+}
+
+
+// Overlay only the settings that belong to a profile. Leave connection, video,
+// local viewport and other shared settings in the existing snapshot.
+- (void)applyControlsFromProfile:(OSCProfile *)profile {
+    if (!profile) return;
+    OSCProfileControls *controls = profile.controls;
+    BOOL singlePoint = profile.touchMode == AbsoluteTouch;
+    self.ctrlDownForPinch = singlePoint ? controls.singlePointCtrlDownForPinch : controls.touchpadCtrlDownForPinch;
+    self.pinchSensitivity = @(singlePoint ? controls.singlePointPinchSensitivity : controls.touchpadPinchSensitivity);
+    self.enablePinch = controls.enablePinch;
+    self.passthroughGestures = controls.passthroughGestures;
+    self.holdTouchpadEnabled = controls.holdTouchpadEnabled;
+    self.scrollSensitivity = @(controls.scrollSensitivity);
+    self.twoFingerSlideSensitivity = @(controls.twoFingerSlideSensitivity);
+    self.rotationSensitivity = @(controls.rotationSensitivity);
+    self.doubleTapDragAction = controls.doubleTapDragAction;
+    self.twoFingerTapAction = controls.twoFingerTapAction;
+    self.swipeAction = controls.swipeAction;
+    self.pinchInAction = controls.pinchInAction;
+    self.pinchOutAction = controls.pinchOutAction;
+    self.rotationAction = controls.rotationAction;
 }
 
 @end

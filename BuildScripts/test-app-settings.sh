@@ -13,9 +13,10 @@ xcrun clang -fobjc-arc -fblocks -framework Foundation -framework CoreData -I "$t
 "$test_dir/shared-settings-tests" "$test_dir/Limelight.momd/VoidLink v1.8.mom"
 xcrun clang -fobjc-arc -fblocks -c "$test_dir/OSCProfile.m" -o "$test_dir/OSCProfile.o"
 xcrun clang -fobjc-arc -fblocks -c VoidLink/Database/ApplicationProfileStore.m -o "$test_dir/ApplicationProfileStore.o"
+xcrun clang -fobjc-arc -fblocks -c VoidLink/Database/StatusBarPreferences.m -o "$test_dir/StatusBarPreferences.o"
 swiftc -I VoidLink/Database -import-objc-header "$test_dir/ProfileBridge.h" \
   "$test_dir/OSCProfilesManager.swift" "$test_dir/ProfileFileContainer.swift" "$test_dir/GameProfileTransfer.swift" \
-  "$test_dir/OSCProfile.o" "$test_dir/ApplicationProfileStore.o" Tests/GameProfileTransferTests.swift \
+  "$test_dir/OSCProfile.o" "$test_dir/StatusBarPreferences.o" "$test_dir/ApplicationProfileStore.o" Tests/GameProfileTransferTests.swift \
   -framework AppKit -o "$test_dir/profile-transfer-tests"
-"$test_dir/profile-transfer-tests" "$PWD/VoidLink/PresetConfigs/widgetTemplates.bin"
+"$test_dir/profile-transfer-tests" "$PWD/VoidLink/PresetConfigs/widgetTemplates.bin" "$PWD/VoidLink/PresetConfigs/widgetTemplatesIPhone.bin"
 python3 Tests/check-session-profile-wiring.py

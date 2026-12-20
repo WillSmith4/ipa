@@ -25,3 +25,20 @@ assert "nativeDragActive" in selector.split("shouldRecognizeSimultaneouslyWith")
 assert "GameProfileTransfer.importFile" in read("VoidLink/UIAppView.swift")
 assert "item.dragItem.localObject as? GameProfileDragReference" in selector
 print("Session/profile wiring: shared save, hidden connection settings, no reconnect/defaults, early profile selection and native drag/drop passed")
+
+# Both menus must keep the existing, localized Game Profile help.
+for menu in [swift, uikit]:
+    assert '"gameProfileStackTip"' in menu and '"Tips"' in menu
+touch = swift[swift.index("fileprivate var touchSettingsCatalog:"):]
+for name in ["passthroughGestures", "holdTouchpadEnabled", "pinchGesture", "ctrlDownForPinch",
+             "scrollSensitivity", "pinchSensitivity", "twoFingerSlideSensitivity", "rotationSensitivity", "alwaysHideStatusBar"]:
+    row = touch.split("\\." + name + ",", 1)[1].split("\n            ),", 1)[0].split("\n            toggleItem(", 1)[0]
+    assert "isGameProfileSetting: true" in row, name
+assert "isGameProfileSetting: true" in swift.split("private func gestureActionItem(", 1)[1].split("fileprivate var touchSettingsCatalog:", 1)[0]
+for name in ["doubleTapDragAction", "twoFingerTapAction", "swipeAction", "pinchInAction", "pinchOutAction", "rotationAction"]:
+    assert "gestureActionItem(\\." + name + ")" in touch, name
+    assert '@"' + name + '"' in uikit, name
+for name in ["passthroughGestures", "pinchGesture", "ctrlDownForPinch", "scrollSensitivity",
+             "pinchSensitivity", "twoFingerSlideSensitivity", "rotationSensitivity", "statusBar"]:
+    assert name + "Stack.isGameProfileSetting = YES" in uikit, name
+print("Profile controls and shared Game Profile tips passed")

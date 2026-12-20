@@ -268,6 +268,7 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
         [sessionTouchHandler touchesCancelled:[NSSet set] withEvent:nil];
     }
     touchMode = profile.touchMode;
+    [settings applyControlsFromProfile:profile];
     switch (touchMode) {
         case NativeTouch:
             keyboardToggleRecognizer.immediateTriggering = false;
@@ -2007,8 +2008,7 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
 - (void)configureStreamGestures {
 #if !TARGET_OS_TV
     if (!cameraGestures) cameraGestures = [[StreamGestureController alloc] initWithView:self];
-    TemporarySettings *snapshot = [[[DataManager alloc] init] getSettings];
-    [cameraGestures configure:snapshot
+    [cameraGestures configure:settings
                      enabled:touchMode == AbsoluteTouch && !_streamFrameVC.touchDisabled
              singlePointMode:touchMode == AbsoluteTouch];
 #endif

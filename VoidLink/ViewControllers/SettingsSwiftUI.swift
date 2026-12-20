@@ -1763,6 +1763,8 @@ final class SettingsSession: NSObject, ObservableObject {
     @Published private(set) var isGameProfileModified = false
     fileprivate let itemRegistry = SettingsItemRegistry()
     private var itemRegistryCancellable: AnyCancellable?
+    private var profileControls = OSCProfileControls()
+    private var pinchMode: Int?
 
     fileprivate let navigationState = SettingsNavigationState()
     var highlightedID: String? {
@@ -1891,20 +1893,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.delayLeftClick.value = snapshot.delayLeftClick
         itemRegistry.localStreamPanEnabled.value = snapshot.localStreamPanEnabled
         itemRegistry.localStreamZoomEnabled.value = snapshot.localStreamZoomEnabled
-        itemRegistry.holdTouchpadEnabled.value = snapshot.holdTouchpadEnabled
-        itemRegistry.doubleTapDragAction.value = snapshot.doubleTapDragAction ?? "MOUSE_LEFT"
-        itemRegistry.twoFingerTapAction.value = snapshot.twoFingerTapAction ?? "MOUSE_RIGHT"
-        itemRegistry.twoFingerSlideSensitivity.value = snapshot.twoFingerSlideSensitivity.doubleValue
-        itemRegistry.pinchGesture.value = snapshot.enablePinch
-        itemRegistry.passthroughGestures.value = snapshot.passthroughGestures
-        itemRegistry.ctrlDownForPinch.value = snapshot.ctrlDownForPinch
-        itemRegistry.scrollSensitivity.value = snapshot.scrollSensitivity.doubleValue
-        itemRegistry.pinchSensitivity.value = snapshot.pinchSensitivity.doubleValue
-        itemRegistry.swipeAction.value = snapshot.swipeAction ?? "NONE"
-        itemRegistry.pinchInAction.value = snapshot.pinchInAction ?? "SCROLL_DOWN"
-        itemRegistry.pinchOutAction.value = snapshot.pinchOutAction ?? "SCROLL_UP"
-        itemRegistry.rotationAction.value = snapshot.rotationAction ?? "MOUSE_MIDDLE"
-        itemRegistry.rotationSensitivity.value = snapshot.rotationSensitivity.doubleValue
         itemRegistry.onScreenWidget.value = snapshot.onscreenControls.intValue
         itemRegistry.buttonVisualFeedback.value = snapshot.buttonVisualFeedback
         itemRegistry.trackTouchPoint.value = snapshot.touchPointTracking
@@ -1965,7 +1953,6 @@ final class SettingsSession: NSObject, ObservableObject {
         itemRegistry.unlockDisplayOrientation.value = snapshot.unlockDisplayOrientation ? 1 : 0
         itemRegistry.backgroundSessionTimer.value = Double(snapshot.backgroundSessionTimer.intValue)
         itemRegistry.appTheme.value = snapshot.appTheme.intValue
-        itemRegistry.alwaysHideStatusBar.value = StatusBarPreferences.shared.alwaysHideStatusBar
         itemRegistry.optimizeGames.value = snapshot.optimizeGames
         itemRegistry.multiController.value = snapshot.multiController
         itemRegistry.softKeyboardToolbar.value = snapshot.showKeyboardToolbar
@@ -1996,6 +1983,7 @@ final class SettingsSession: NSObject, ObservableObject {
         resolvedThemeStyle = ThemeManager.userInterfaceStyle().rawValue
         self.presentingController = presentingController
         super.init()
+        reloadGameProfileSettings()
         itemRegistryCancellable = itemRegistry.objectWillChange
             .receive(on: RunLoop.main)
             .sink { [weak self] in
@@ -2559,7 +2547,8 @@ final class SettingsSession: NSObject, ObservableObject {
                 distribution: .proportionalToContent
             ),
             isVisible: { $0.cameraGesturesAvailable },
-            hasInfo: true
+            hasInfo: true,
+            isGameProfileSetting: true
         )
     }
 
@@ -2572,6 +2561,7 @@ final class SettingsSession: NSObject, ObservableObject {
                 hasInfo: true,
                 isGameProfileSetting: true,
                 onValueChanged: { session in
+                    session.switchPinchMode()
                     GenericUtils.handleTouchModeChangingTip(in: session.presentingController)
                 }
             ),
@@ -2632,32 +2622,35 @@ final class SettingsSession: NSObject, ObservableObject {
             ),
             toggleItem(
                 \.passthroughGestures,
-                isVisible: {$0.itemRegistry.touchMode.value == TouchMode.AbsoluteTouch.rawValue}
+                isVisible: { $0.itemRegistry.touchMode.value == TouchMode.AbsoluteTouch.rawValue },
+                isGameProfileSetting: true
             ),
             toggleItem(\.localStreamPanEnabled, isVisible: { !PublicUtils.isTVOS && $0.itemRegistry.touchMode.value == TouchMode.AbsoluteTouch.rawValue }, hasInfo: true),
             toggleItem(\.localStreamZoomEnabled, isVisible: { !PublicUtils.isTVOS && $0.itemRegistry.touchMode.value == TouchMode.AbsoluteTouch.rawValue }, hasInfo: true),
-            toggleItem(\.holdTouchpadEnabled, isVisible: { $0.cameraGesturesAvailable }, hasInfo: true),
+            toggleItem(\.holdTouchpadEnabled, isVisible: { $0.cameraGesturesAvailable }, hasInfo: true, isGameProfileSetting: true),
             gestureActionItem(\.doubleTapDragAction),
             gestureActionItem(\.twoFingerTapAction),
             toggleItem(\.pinchGesture,
-                       isVisible: { $0.itemRegistry.touchMode.value == TouchMode.RelativeTouch.rawValue }),
+                       isVisible: { $0.itemRegistry.touchMode.value == TouchMode.RelativeTouch.rawValue }, isGameProfileSetting: true),
             toggleItem(\.ctrlDownForPinch,
                        isVisible: { $0.cameraGesturesAvailable || ($0.itemRegistry.touchMode.value == TouchMode.RelativeTouch.rawValue && $0.itemRegistry.pinchGesture.value) },
-                       hasInfo: true),
+                       hasInfo: true, isGameProfileSetting: true),
             sliderItem(
                 \.scrollSensitivity, range: 0...3, clampedTo: 0...3,
                 valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                isVisible: { $0.itemRegistry.touchMode.value == TouchMode.RelativeTouch.rawValue }
+                isVisible: { $0.itemRegistry.touchMode.value == TouchMode.RelativeTouch.rawValue },
+                isGameProfileSetting: true
             ),
             sliderItem(
                 \.pinchSensitivity, range: 0...3, clampedTo: 0...3,
                 valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                isVisible: { $0.cameraGesturesAvailable || ($0.itemRegistry.touchMode.value == TouchMode.RelativeTouch.rawValue && $0.itemRegistry.pinchGesture.value) }
+                isVisible: { $0.cameraGesturesAvailable || ($0.itemRegistry.touchMode.value == TouchMode.RelativeTouch.rawValue && $0.itemRegistry.pinchGesture.value) },
+                isGameProfileSetting: true
             ),
             sliderItem(
                 \.twoFingerSlideSensitivity, range: 0...3, clampedTo: 0...3,
                 valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                isVisible: { $0.cameraGesturesAvailable }, hasInfo: true
+                isVisible: { $0.cameraGesturesAvailable }, hasInfo: true, isGameProfileSetting: true
             ),
             gestureActionItem(\.swipeAction),
             gestureActionItem(\.pinchInAction),
@@ -2666,7 +2659,8 @@ final class SettingsSession: NSObject, ObservableObject {
             sliderItem(
                 \.rotationSensitivity, range: 0...3, clampedTo: 0...3,
                 valueText: { _, model in "\(Int((model.value * 100).rounded()))%" },
-                isVisible: { $0.cameraGesturesAvailable }
+                isVisible: { $0.cameraGesturesAvailable },
+                isGameProfileSetting: true
             ),
             pickerItem(
                 \.onScreenWidget,
@@ -3466,6 +3460,7 @@ final class SettingsSession: NSObject, ObservableObject {
             toggleItem(
                 \.alwaysHideStatusBar,
                 isAvailable: !PublicUtils.isTVOS,
+                isGameProfileSetting: true,
                 onValueChanged: { session in
                     StatusBarPreferences.shared.alwaysHideStatusBar = session.itemRegistry.alwaysHideStatusBar.value
                 }
@@ -3570,6 +3565,7 @@ final class SettingsSession: NSObject, ObservableObject {
                 hasInfo: true,
                 isGameProfileSetting: true,
                 onValueChanged: { session in
+                    session.switchPinchMode()
                     GenericUtils.handleTouchModeChangingTip(in: session.presentingController)
                 }
             ),
@@ -4566,6 +4562,27 @@ final class SettingsSession: NSObject, ObservableObject {
         reloadGameProfileSettings()
     }
 
+    // The catalog reuses one pair of controls for two independent values.
+    // Keep edits to the outgoing mode even when the user switches several
+    // times before dismissing Settings, including via the Experimental picker.
+    private func capturePinchMode() {
+        if pinchMode == TouchMode.RelativeTouch.rawValue {
+            profileControls.touchpadCtrlDownForPinch = itemRegistry.ctrlDownForPinch.value
+            profileControls.touchpadPinchSensitivity = itemRegistry.pinchSensitivity.value
+        } else if pinchMode == TouchMode.AbsoluteTouch.rawValue {
+            profileControls.singlePointCtrlDownForPinch = itemRegistry.ctrlDownForPinch.value
+            profileControls.singlePointPinchSensitivity = itemRegistry.pinchSensitivity.value
+        }
+    }
+
+    private func switchPinchMode() {
+        capturePinchMode()
+        pinchMode = itemRegistry.touchMode.value
+        let single = pinchMode == TouchMode.AbsoluteTouch.rawValue
+        itemRegistry.ctrlDownForPinch.value = single ? profileControls.singlePointCtrlDownForPinch : profileControls.touchpadCtrlDownForPinch
+        itemRegistry.pinchSensitivity.value = single ? profileControls.singlePointPinchSensitivity : profileControls.touchpadPinchSensitivity
+    }
+
     /// SwiftUI counterpart of `reloadGameProfileConfigs`. Only items already
     /// present in the SwiftUI catalog are synchronized here. Assigning the
     /// item models directly refreshes declarative visibility without going
@@ -4580,6 +4597,23 @@ final class SettingsSession: NSObject, ObservableObject {
         // MARK: Touch Control
 
         itemRegistry.touchMode.value = displayedTouchMode
+        profileControls = profile.controls
+        pinchMode = nil
+        switchPinchMode()
+        itemRegistry.pinchGesture.value = profileControls.enablePinch
+        itemRegistry.passthroughGestures.value = profileControls.passthroughGestures
+        itemRegistry.holdTouchpadEnabled.value = profileControls.holdTouchpadEnabled
+        itemRegistry.alwaysHideStatusBar.value = profileControls.alwaysHideStatusBar
+        itemRegistry.scrollSensitivity.value = profileControls.scrollSensitivity
+        itemRegistry.twoFingerSlideSensitivity.value = profileControls.twoFingerSlideSensitivity
+        itemRegistry.rotationSensitivity.value = profileControls.rotationSensitivity
+        itemRegistry.doubleTapDragAction.value = profileControls.doubleTapDragAction
+        itemRegistry.twoFingerTapAction.value = profileControls.twoFingerTapAction
+        itemRegistry.swipeAction.value = profileControls.swipeAction
+        itemRegistry.pinchInAction.value = profileControls.pinchInAction
+        itemRegistry.pinchOutAction.value = profileControls.pinchOutAction
+        itemRegistry.rotationAction.value = profileControls.rotationAction
+        StatusBarPreferences.shared.alwaysHideStatusBar = profileControls.alwaysHideStatusBar
         itemRegistry.pointerVelocityDivider.value = min(
             100,
             max(0, Double(profile.pointerVelocityModeDivider) * 100)
@@ -4680,20 +4714,6 @@ final class SettingsSession: NSObject, ObservableObject {
         settings.delayLeftClick = itemRegistry.delayLeftClick.value
         settings.localStreamPanEnabled = itemRegistry.localStreamPanEnabled.value
         settings.localStreamZoomEnabled = itemRegistry.localStreamZoomEnabled.value
-        settings.longPressAction = itemRegistry.holdTouchpadEnabled.value ? "TOUCHPAD" : "NONE"
-        settings.doubleTapDragAction = itemRegistry.doubleTapDragAction.value
-        settings.twoFingerTapAction = itemRegistry.twoFingerTapAction.value
-        settings.twoFingerSlideSensitivity = NSNumber(value: itemRegistry.twoFingerSlideSensitivity.value)
-        settings.enablePinch = itemRegistry.pinchGesture.value
-        settings.passthroughGestures = itemRegistry.passthroughGestures.value
-        settings.ctrlDownForPinch = itemRegistry.ctrlDownForPinch.value
-        settings.scrollSensitivity = NSNumber(value: itemRegistry.scrollSensitivity.value)
-        settings.pinchSensitivity = NSNumber(value: itemRegistry.pinchSensitivity.value)
-        settings.swipeAction = itemRegistry.swipeAction.value
-        settings.pinchInAction = itemRegistry.pinchInAction.value
-        settings.pinchOutAction = itemRegistry.pinchOutAction.value
-        settings.rotationAction = itemRegistry.rotationAction.value
-        settings.rotationSensitivity = NSNumber(value: itemRegistry.rotationSensitivity.value)
         settings.onscreenControls = NSNumber(value: itemRegistry.onScreenWidget.value)
         settings.buttonVisualFeedback = itemRegistry.buttonVisualFeedback.value
         settings.touchPointTracking = itemRegistry.trackTouchPoint.value
@@ -4844,6 +4864,21 @@ final class SettingsSession: NSObject, ObservableObject {
         // MARK: Touch Control
 
         profile.touchMode = Int32(itemRegistry.touchMode.value)
+        capturePinchMode()
+        profileControls.enablePinch = itemRegistry.pinchGesture.value
+        profileControls.passthroughGestures = itemRegistry.passthroughGestures.value
+        profileControls.holdTouchpadEnabled = itemRegistry.holdTouchpadEnabled.value
+        profileControls.alwaysHideStatusBar = itemRegistry.alwaysHideStatusBar.value
+        profileControls.scrollSensitivity = itemRegistry.scrollSensitivity.value
+        profileControls.twoFingerSlideSensitivity = itemRegistry.twoFingerSlideSensitivity.value
+        profileControls.rotationSensitivity = itemRegistry.rotationSensitivity.value
+        profileControls.doubleTapDragAction = itemRegistry.doubleTapDragAction.value
+        profileControls.twoFingerTapAction = itemRegistry.twoFingerTapAction.value
+        profileControls.swipeAction = itemRegistry.swipeAction.value
+        profileControls.pinchInAction = itemRegistry.pinchInAction.value
+        profileControls.pinchOutAction = itemRegistry.pinchOutAction.value
+        profileControls.rotationAction = itemRegistry.rotationAction.value
+        profile.controls = profileControls
         profile.pointerVelocityModeDivider = CGFloat(itemRegistry.pointerVelocityDivider.value / 100)
         profile.touchPointerVelocityFactor = settingsVelocityFactor(
             for: itemRegistry.pointerVelocityFactor.value

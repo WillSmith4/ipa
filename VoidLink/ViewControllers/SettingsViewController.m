@@ -87,6 +87,10 @@
     UIStackView *twoFingerSlideSensitivityStack;
     UISlider *twoFingerSlideSensitivitySlider;
     UISwitch *alwaysHideStatusBarSwitch;
+    UISwitch *holdGestureSwitch;
+    NSMutableArray<UISegmentedControl *> *profileGestureSelectors;
+    OSCProfileControls *profileControls;
+    NSInteger displayedPinchMode;
 
     // ControllerNavigator UI navigation state
     UIView *_controllerNavigationHighlightOverlayView;
@@ -699,9 +703,8 @@
     };
     */
     
-    [self reloadGameProfileConfigsUIKit];
-    
     self->tempSettings = [self->dataMan getSettings];
+    [self reloadGameProfileConfigsUIKit];
     
     if(!settingsViewAlreadyAppeared){
         _scrollView.contentOffset = CGPointMake(_scrollView.contentOffset.x, tempSettings.settingsMenuOffset.floatValue);
@@ -936,12 +939,12 @@
     BOOL duckOtherApps = self.duckOtherAppSwitch.isOn;
     BOOL muteInBackground = self.muteInBackgroundSwitch.isOn;
     CGFloat relativeTouchSlideThreshold = self.relativeTouchSlideThresholdSlider.value;
-    BOOL enablePinch = self.pinchGestureSwitch.isOn;
-    CGFloat scrollSensitivity = self.scrollSensitivitySlider.value;
-    CGFloat pinchSensitivity = self.pinchSensitivitySlider.value;
-    BOOL ctrlDownForPinch = self.ctrlDownForPinchSwitch.isOn;
+    BOOL enablePinch = currentSettings.enablePinch;
+    CGFloat scrollSensitivity = currentSettings.scrollSensitivity.doubleValue;
+    CGFloat pinchSensitivity = currentSettings.pinchSensitivity.doubleValue;
+    BOOL ctrlDownForPinch = currentSettings.ctrlDownForPinch;
     CGFloat leftClickDelayMs = self.leftClickDelaySlider.value;
-    BOOL passthroughGestures = self.passthroughGesturesSwitch.isOn;
+    BOOL passthroughGestures = currentSettings.passthroughGestures;
     BOOL enableControllerNavigation = self.controllerNavigationSwitch.isOn;
     CGFloat controllerMousePointerVelocity = self.controllerMouseVelocitySlider.value;
     CGFloat controllerMouseExpo = self.controllerMouseExpoSlider.value;
@@ -955,15 +958,6 @@
 
     currentSettings.localStreamPanEnabled = tempSettings.localStreamPanEnabled;
     currentSettings.localStreamZoomEnabled = tempSettings.localStreamZoomEnabled;
-    currentSettings.longPressAction = tempSettings.holdTouchpadEnabled ? @"TOUCHPAD" : @"NONE";
-    currentSettings.doubleTapDragAction = tempSettings.doubleTapDragAction;
-    currentSettings.twoFingerTapAction = tempSettings.twoFingerTapAction;
-    currentSettings.twoFingerSlideSensitivity = @(twoFingerSlideSensitivitySlider.value);
-    currentSettings.swipeAction = tempSettings.swipeAction;
-    currentSettings.pinchInAction = tempSettings.pinchInAction;
-    currentSettings.pinchOutAction = tempSettings.pinchOutAction;
-    currentSettings.rotationAction = tempSettings.rotationAction;
-    currentSettings.rotationSensitivity = @(rotationSensitivitySlider.value);
 
     [dataMan saveSettings:currentSettings
                          withBitrate:_bitrate
@@ -1322,7 +1316,22 @@ BOOL isCustomResolution(int resolutionSelected) {
 
 - (void)reloadGameProfileConfigsUIKit{
     oscProfile = [oscProfileMan getSelectedProfile];
-    
+    profileControls = [oscProfile.controls copy];
+    displayedPinchMode = NSNotFound;
+    [tempSettings applyControlsFromProfile:oscProfile];
+    self.pinchGestureSwitch.on = profileControls.enablePinch;
+    self.passthroughGesturesSwitch.on = profileControls.passthroughGestures;
+    holdGestureSwitch.on = profileControls.holdTouchpadEnabled;
+    alwaysHideStatusBarSwitch.on = profileControls.alwaysHideStatusBar;
+    StatusBarPreferences.shared.alwaysHideStatusBar = profileControls.alwaysHideStatusBar;
+    self.scrollSensitivitySlider.value = profileControls.scrollSensitivity;
+    rotationSensitivitySlider.value = profileControls.rotationSensitivity;
+    twoFingerSlideSensitivitySlider.value = profileControls.twoFingerSlideSensitivity;
+    [self scrollSensitivitySliderMoved:self.scrollSensitivitySlider];
+    [self rotationSensitivityChanged:rotationSensitivitySlider];
+    [self twoFingerSlideSensitivityChanged:twoFingerSlideSensitivitySlider];
+    for (UISegmentedControl *selector in profileGestureSelectors) [self refreshGestureActionSelector:selector];
+
     // this part will enable/disable oscSelector & the asyncNativeTouchPriority selector
     uint8_t touchModeSelectorIndex = oscProfile.touchMode == NativeTouchOnly ? NativeTouch : oscProfile.touchMode;
     self.touchModeSelector1.selectedSegmentIndex = touchModeSelectorIndex; //Load old touchMode setting
@@ -1406,8 +1415,22 @@ BOOL isCustomResolution(int resolutionSelected) {
     bool leftStickMinOffsetSliderNotMoved = (int16_t)(oscProfile.physicalLeftStickMinOffset) == (int16_t)self.leftStickMinOffsetSlider.value;
     bool rightStickMinOffsetSliderNotMoved = (int16_t)(oscProfile.physicalRightStickMinOffset) == (int16_t)self.rightStickMinOffsetSlider.value;
 
+    [self capturePinchMode];
+    profileControls.enablePinch = self.pinchGestureSwitch.isOn;
+    profileControls.passthroughGestures = self.passthroughGesturesSwitch.isOn;
+    profileControls.holdTouchpadEnabled = holdGestureSwitch.isOn;
+    profileControls.alwaysHideStatusBar = alwaysHideStatusBarSwitch.isOn;
+    profileControls.scrollSensitivity = self.scrollSensitivitySlider.value;
+    profileControls.twoFingerSlideSensitivity = twoFingerSlideSensitivitySlider.value;
+    profileControls.rotationSensitivity = rotationSensitivitySlider.value;
+    for (UISegmentedControl *selector in profileGestureSelectors) {
+        NSString *field = selector.accessibilityIdentifier;
+        [profileControls setValue:[tempSettings valueForKey:field] forKey:field];
+    }
+
     bool configNotChanged = (
-                             (int)oscProfile.touchMode == touchMode
+                             [profileControls isEqual:oscProfile.controls]
+                             && (int)oscProfile.touchMode == touchMode
                              && (int16_t)(oscProfile.pointerVelocityModeDivider*100) == (int16_t)(self.pointerVelocityModeDividerSlider.value)
                              && (int16_t)(oscProfile.touchPointerVelocityFactor*100) == (int16_t)touchPointerVelocityFactorPercent
                              && oscProfile.useBuiltinGyro == self.gyroSourceSelector.selectedSegmentIndex == 0
@@ -1438,6 +1461,7 @@ BOOL isCustomResolution(int resolutionSelected) {
     if(!configNotChanged){
         oscProfile = [oscProfileMan getSelectedProfile];
         oscProfile.touchMode = (int)touchMode;
+        if (profileControls) oscProfile.controls = [profileControls copy];
         oscProfile.pointerVelocityModeDivider = self.pointerVelocityModeDividerSlider.value/100;
         oscProfile.touchPointerVelocityFactor = touchPointerVelocityFactorPercent/100;
         oscProfile.useBuiltinGyro = self.gyroSourceSelector.selectedSegmentIndex == 0;
@@ -1669,9 +1693,12 @@ BOOL isCustomResolution(int resolutionSelected) {
     self.delayLeftClickStack.hasInfoTag = YES;
     [self addSetting:self.delayLeftClickStack ofId:@"delayLeftClickStack" to:touchControlSection];
 
+    self.passthroughGesturesStack.isGameProfileSetting = YES;
     [self addSetting:self.passthroughGesturesStack ofId:@"passthroughGesturesStack" to:touchControlSection];
+    self.pinchGestureStack.isGameProfileSetting = YES;
     [self addSetting:self.pinchGestureStack ofId:@"pinchGestureStack" to:touchControlSection];
     self.scrollSensitivityStack.hasDynamicLabel = YES;
+    self.scrollSensitivityStack.isGameProfileSetting = YES;
     [self addSetting:self.scrollSensitivityStack ofId:@"scrollSensitivityStack" to:touchControlSection];
 
     NSArray *viewportFields = @[@"localStreamPanEnabled", @"localStreamZoomEnabled", @"holdTouchpadEnabled"];
@@ -1690,6 +1717,10 @@ BOOL isCustomResolution(int resolutionSelected) {
         stack.spacing = self.pinchGestureStack.spacing;
         stack.alignment = self.pinchGestureStack.alignment;
         stack.hasInfoTag = YES;
+        if ([viewportFields[i] isEqualToString:@"holdTouchpadEnabled"]) {
+            holdGestureSwitch = toggle;
+            stack.isGameProfileSetting = YES;
+        }
         NSString *identifier = [viewportFields[i] isEqualToString:@"holdTouchpadEnabled"]
             ? @"longPressActionStack" : [viewportFields[i] stringByAppendingString:@"Stack"];
         [self addSetting:stack ofId:identifier to:touchControlSection];
@@ -1697,13 +1728,16 @@ BOOL isCustomResolution(int resolutionSelected) {
     }
 
     self.ctrlDownForPinchStack.hasInfoTag = YES;
+    self.ctrlDownForPinchStack.isGameProfileSetting = YES;
     [self addSetting:self.ctrlDownForPinchStack ofId:@"ctrlDownForPinchStack" to:touchControlSection];
 
 
     self.pinchSensitivityStack.hasDynamicLabel = YES;
+    self.pinchSensitivityStack.isGameProfileSetting = YES;
     [self addSetting:self.pinchSensitivityStack ofId:@"pinchSensitivityStack" to:touchControlSection];
 
     NSMutableArray *actionStacks = [NSMutableArray array];
+    profileGestureSelectors = [NSMutableArray array];
     NSArray *gestureFields = @[@"pinchInAction", @"pinchOutAction", @"rotationAction", @"swipeAction", @"doubleTapDragAction", @"twoFingerTapAction"];
     NSArray *gestureTitles = @[@"Pinch In", @"Pinch Out", @"Rotation", @"Swipe", @"Double Tap and Hold to Drag", @"Two-Finger Tap"];
     for (NSInteger i = 0; i < gestureFields.count; i++) {
@@ -1717,6 +1751,7 @@ BOOL isCustomResolution(int resolutionSelected) {
             [LocalizationHelper localizedStringForKey:@"Gesture Action"],
             [LocalizationHelper localizedStringForKey:@"Edit"]]];
         selector.accessibilityIdentifier = gestureFields[i];
+        [profileGestureSelectors addObject:selector];
         [self refreshGestureActionSelector:selector];
         [selector addTarget:self action:@selector(gestureActionChanged:) forControlEvents:UIControlEventValueChanged];
         UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[label, selector]];
@@ -1724,6 +1759,7 @@ BOOL isCustomResolution(int resolutionSelected) {
         stack.spacing = self.pinchGestureStack.spacing;
         stack.alignment = self.pinchGestureStack.alignment;
         stack.hasInfoTag = YES;
+        stack.isGameProfileSetting = YES;
         [self addSetting:stack ofId:[gestureFields[i] stringByAppendingString:@"Stack"] to:touchControlSection];
         if ([gestureFields[i] isEqualToString:@"doubleTapDragAction"]) doubleTapDragActionStack = stack;
         else [actionStacks addObject:stack];
@@ -1741,6 +1777,7 @@ BOOL isCustomResolution(int resolutionSelected) {
     rotationSensitivityStack.axis = self.pinchSensitivityStack.axis;
     rotationSensitivityStack.spacing = self.pinchSensitivityStack.spacing;
     rotationSensitivityStack.hasDynamicLabel = YES;
+    rotationSensitivityStack.isGameProfileSetting = YES;
     [self addSetting:rotationSensitivityStack ofId:@"rotationSensitivityStack" to:touchControlSection];
     [self rotationSensitivityChanged:rotationSensitivitySlider];
     UILabel *slideLabel = [[UILabel alloc] init];
@@ -1756,6 +1793,7 @@ BOOL isCustomResolution(int resolutionSelected) {
     twoFingerSlideSensitivityStack.spacing = rotationSensitivityStack.spacing;
     twoFingerSlideSensitivityStack.hasDynamicLabel = YES;
     twoFingerSlideSensitivityStack.hasInfoTag = YES;
+    twoFingerSlideSensitivityStack.isGameProfileSetting = YES;
     [self addSetting:twoFingerSlideSensitivityStack ofId:@"twoFingerSlideSensitivityStack" to:touchControlSection];
     [self twoFingerSlideSensitivityChanged:twoFingerSlideSensitivitySlider];
 
@@ -2033,6 +2071,7 @@ BOOL isCustomResolution(int resolutionSelected) {
     statusBarStack.axis = self.rememberFoldStateStack.axis;
     statusBarStack.spacing = self.rememberFoldStateStack.spacing;
     statusBarStack.alignment = self.rememberFoldStateStack.alignment;
+    statusBarStack.isGameProfileSetting = YES;
     [self addSetting:statusBarStack ofId:@"alwaysHideStatusBarStack" to:otherSection];
 
     self.optimizeGamesStack.hasInfoTag = YES;
@@ -2617,7 +2656,7 @@ BOOL isCustomResolution(int resolutionSelected) {
         showOnlineDocAction = false;
     }
     if([sender.superview.accessibilityIdentifier isEqualToString: @"controllerNavigationStack"]){
-        tempSettings = [dataMan getSettings];
+        TemporarySettings *tempSettings = [dataMan getSettings];
         tipText = [LocalizationHelper localizedStringForKey:@"controllerNavigationStackTip", [ControllerUtil stringFor:tempSettings.localRadialMenuButton.intValue], [ControllerUtil stringFor:tempSettings.streamingRadialMenuButton.intValue],  [ControllerUtil stringFor:tempSettings.controllerMouseStick.intValue],  [ControllerUtil stringFor:tempSettings.controllerMouseLeftButton.intValue], [ControllerUtil stringFor:tempSettings.controllerMouseRightButton.intValue]];
         showOnlineDocAction = false;
     }
@@ -4254,7 +4293,25 @@ BOOL isCustomResolution(int resolutionSelected) {
     [self touchModeChanged:sender];
 }
 
+- (void)capturePinchMode {
+    if (displayedPinchMode == RelativeTouch) {
+        profileControls.touchpadCtrlDownForPinch = self.ctrlDownForPinchSwitch.isOn;
+        profileControls.touchpadPinchSensitivity = self.pinchSensitivitySlider.value;
+    } else if (displayedPinchMode == AbsoluteTouch) {
+        profileControls.singlePointCtrlDownForPinch = self.ctrlDownForPinchSwitch.isOn;
+        profileControls.singlePointPinchSensitivity = self.pinchSensitivitySlider.value;
+    }
+}
+
 - (void)touchModeChanged:(UISegmentedControl* )sender {
+    if (profileControls && displayedPinchMode != sender.selectedSegmentIndex) {
+        [self capturePinchMode];
+        displayedPinchMode = sender.selectedSegmentIndex;
+        BOOL single = displayedPinchMode == AbsoluteTouch;
+        self.ctrlDownForPinchSwitch.on = single ? profileControls.singlePointCtrlDownForPinch : profileControls.touchpadCtrlDownForPinch;
+        self.pinchSensitivitySlider.value = single ? profileControls.singlePointPinchSensitivity : profileControls.touchpadPinchSensitivity;
+        [self pinchSensitivitySliderMoved:self.pinchSensitivitySlider];
+    }
     // Disable On-Screen Controls & Widgets in non-relative touch mode
     // bool customOscEnabled = [self isOswEnabled] && self.onScreenWidgetSelector.selectedSegmentIndex == OnScreenControlsLevelCustom;
     

@@ -26,6 +26,13 @@ settings marked with a gamepad icon apply; no general settings are copied into
 an app-specific record. Edits to that shared Game Profile also affect other apps
 assigned to it.
 
+Game Profiles include Touchpad pinch and scroll settings, Single Point gesture
+bindings, passthrough, hold and sensitivities, and Always Hide Status Bar. Ctrl
+Down for Pinch and Pinch Sensitivity are independent in the two touch modes.
+Older local profiles and .bin imports start with the device's previous shared
+gesture values in both modes and its current status bar preference. Exporting
+these profiles includes the new fields.
+
 Existing profile files (raw archives and compressed VLPR .bin exports) can be
 dropped from Files into the profile list to import them. Dropping a file on an
 app tile imports it and assigns it to that host/app. For an export containing

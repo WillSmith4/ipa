@@ -4,7 +4,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 FOUNDATION_EXPORT NSNotificationName const StatusBarPreferencesDidChangeNotification;
 
-// Shared app appearance, independent of host/application streaming profiles.
+// Live appearance of the selected Game Profile, also used before profiles load.
 @interface StatusBarPreferences : NSObject
 @property (class, nonatomic, readonly) StatusBarPreferences *shared;
 @property (nonatomic) BOOL alwaysHideStatusBar;

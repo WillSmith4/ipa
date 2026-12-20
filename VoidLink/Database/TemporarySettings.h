@@ -13,6 +13,8 @@
 #define OSC_TOOL_FINGERS 4
 
 
+@class OSCProfile;
+
 @interface TemporarySettings : NSObject
 
 @property (nonatomic, retain) Settings * parent;
@@ -137,5 +139,6 @@
 
 
 - (id) initFromSettings:(Settings*)settings;
+- (void)applyControlsFromProfile:(OSCProfile *)profile;
 
 @end

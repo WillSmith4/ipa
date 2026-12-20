@@ -17,6 +17,7 @@
 #import "SceneDelegate.h"
 #import "ControllerSupport.h"
 #import "DataManager.h"
+#import "StatusBarPreferences.h"
 #import "PaddedLabel.h"
 #import "ImGuiRenderer.h"
 #import "MetalVideoRenderer.h"
@@ -605,6 +606,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
         _settings = [[[DataManager alloc] init] getSettings];  //StreamFrameViewController retrieve the settings here.
     }
     _oscProfile = [[OSCProfilesManager sharedManager:CGRectZero] getSelectedProfile];
+    [_settings applyControlsFromProfile:_oscProfile];
+    StatusBarPreferences.shared.alwaysHideStatusBar = _oscProfile.controls.alwaysHideStatusBar;
     
     overlayLevel = _settings.statsOverlayLevel.intValue;
     [self setupOverlayView];
@@ -914,6 +917,8 @@ static __weak StreamFrameViewController *VLSharedStreamFrameViewController = nil
     _spinner.center = CGPointMake(self.view.frame.size.width / 2, self.view.frame.size.height / 2 - _stageLabel.frame.size.height - _spinner.frame.size.height);
     
     _oscProfile = [[OSCProfilesManager sharedManager:CGRectZero] getSelectedProfile];
+    [_settings applyControlsFromProfile:_oscProfile];
+    StatusBarPreferences.shared.alwaysHideStatusBar = _oscProfile.controls.alwaysHideStatusBar;
     
     _controllerSupport = [[ControllerSupport alloc] initWithConfig:self.streamConfig delegate:self];
     _inactivityTimer = nil;

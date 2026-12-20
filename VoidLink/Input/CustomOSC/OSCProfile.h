@@ -30,6 +30,27 @@ typedef NS_ENUM(NSInteger, PencilAndHoverMode) {
 };
 
 
+// Gesture and appearance settings travel with the profile in both local and .bin archives.
+@interface OSCProfileControls : NSObject <NSSecureCoding, NSCopying>
+@property (nonatomic, assign) BOOL enablePinch;
+@property (nonatomic, assign) BOOL touchpadCtrlDownForPinch;
+@property (nonatomic, assign) BOOL singlePointCtrlDownForPinch;
+@property (nonatomic, assign) BOOL passthroughGestures;
+@property (nonatomic, assign) BOOL holdTouchpadEnabled;
+@property (nonatomic, assign) BOOL alwaysHideStatusBar;
+@property (nonatomic, assign) double scrollSensitivity;
+@property (nonatomic, assign) double touchpadPinchSensitivity;
+@property (nonatomic, assign) double singlePointPinchSensitivity;
+@property (nonatomic, assign) double twoFingerSlideSensitivity;
+@property (nonatomic, assign) double rotationSensitivity;
+@property (nonatomic, copy) NSString *doubleTapDragAction;
+@property (nonatomic, copy) NSString *twoFingerTapAction;
+@property (nonatomic, copy) NSString *swipeAction;
+@property (nonatomic, copy) NSString *pinchInAction;
+@property (nonatomic, copy) NSString *pinchOutAction;
+@property (nonatomic, copy) NSString *rotationAction;
+@end
+
 /**
  This object contains information pertaining to any of the user created, custom on screen controller layout configurations, or 'profiles.' The object contains a 'name' property for easy reference, as well as an 'isSelected' property which is used to determine whether this particular custom OSC layout should show on screen during game stream view. Only one 'OSCProfile' is set to 'isSelected' at any given time. The object also contains an array of 'OnScreenButtonStates' which provides information that allows us to move and hide/unhide each of the 19 on screen buttons. Note that the 'buttonStates' property should contain an NSMutableArray of ENCODED 'OnScreenButtonState' objects. This allows us to save the 'OSCProfile' object to NSUserDefaults.
  Additionally the 'OSCProfile' object adopts encoding and decoding protocols so that we can encode the object before saving it to NSUserDefaults. By saving this object to NSUserDefaults we allow the user to save and load their custom on screen controller button layouts between app launches
@@ -62,6 +83,8 @@ typedef NS_ENUM(NSInteger, PencilAndHoverMode) {
 @property (nonatomic, assign) int controllerGyroSwitchHold;
 @property (nonatomic, assign) int controllerGyroSwitchToggle;
 @property (nonatomic, assign) int touchMode;
+@property (nonatomic, strong) OSCProfileControls *controls;
+@property (nonatomic, readonly) BOOL needsControlsMigration;
 @property (nonatomic, assign) CGFloat pointerVelocityModeDivider;
 @property (nonatomic, assign) CGFloat touchPointerVelocityFactor;
 @property (nonatomic, assign) CGPoint normalizedStreamViewOffset;

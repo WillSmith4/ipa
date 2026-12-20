@@ -10,9 +10,133 @@
 //
 
 #import "OSCProfile.h"
+#import <math.h>
 #import "VoidLink-Swift.h"
 
+@implementation OSCProfileControls
+
++ (BOOL)supportsSecureCoding { return YES; }
+
+- (instancetype)init {
+    if ((self = [super init])) {
+        _enablePinch = _holdTouchpadEnabled = _alwaysHideStatusBar = YES;
+        _scrollSensitivity = _touchpadPinchSensitivity = _singlePointPinchSensitivity = 1;
+        _twoFingerSlideSensitivity = _rotationSensitivity = 1;
+        _doubleTapDragAction = @"MOUSE_LEFT";
+        _twoFingerTapAction = @"MOUSE_RIGHT";
+        _swipeAction = @"NONE";
+        _pinchInAction = @"SCROLL_DOWN";
+        _pinchOutAction = @"SCROLL_UP";
+        _rotationAction = @"MOUSE_MIDDLE";
+    }
+    return self;
+}
+
+- (void)encodeWithCoder:(NSCoder *)coder {
+    [coder encodeBool:self.enablePinch forKey:@"enablePinch"];
+    [coder encodeBool:self.touchpadCtrlDownForPinch forKey:@"touchpadCtrlDownForPinch"];
+    [coder encodeBool:self.singlePointCtrlDownForPinch forKey:@"singlePointCtrlDownForPinch"];
+    [coder encodeBool:self.passthroughGestures forKey:@"passthroughGestures"];
+    [coder encodeBool:self.holdTouchpadEnabled forKey:@"holdTouchpadEnabled"];
+    [coder encodeBool:self.alwaysHideStatusBar forKey:@"alwaysHideStatusBar"];
+    [coder encodeDouble:self.scrollSensitivity forKey:@"scrollSensitivity"];
+    [coder encodeDouble:self.touchpadPinchSensitivity forKey:@"touchpadPinchSensitivity"];
+    [coder encodeDouble:self.singlePointPinchSensitivity forKey:@"singlePointPinchSensitivity"];
+    [coder encodeDouble:self.twoFingerSlideSensitivity forKey:@"twoFingerSlideSensitivity"];
+    [coder encodeDouble:self.rotationSensitivity forKey:@"rotationSensitivity"];
+    [coder encodeObject:self.doubleTapDragAction forKey:@"doubleTapDragAction"];
+    [coder encodeObject:self.twoFingerTapAction forKey:@"twoFingerTapAction"];
+    [coder encodeObject:self.swipeAction forKey:@"swipeAction"];
+    [coder encodeObject:self.pinchInAction forKey:@"pinchInAction"];
+    [coder encodeObject:self.pinchOutAction forKey:@"pinchOutAction"];
+    [coder encodeObject:self.rotationAction forKey:@"rotationAction"];
+}
+
+static double DecodeSensitivity(NSCoder *coder, NSString *key) {
+    double value = [coder containsValueForKey:key] ? [coder decodeDoubleForKey:key] : 1;
+    return isfinite(value) ? MIN(3, MAX(0, value)) : 1;
+}
+
+- (instancetype)initWithCoder:(NSCoder *)coder {
+    if ((self = [self init])) {
+        if ([coder containsValueForKey:@"enablePinch"]) _enablePinch = [coder decodeBoolForKey:@"enablePinch"];
+        if ([coder containsValueForKey:@"touchpadCtrlDownForPinch"]) _touchpadCtrlDownForPinch = [coder decodeBoolForKey:@"touchpadCtrlDownForPinch"];
+        if ([coder containsValueForKey:@"singlePointCtrlDownForPinch"]) _singlePointCtrlDownForPinch = [coder decodeBoolForKey:@"singlePointCtrlDownForPinch"];
+        if ([coder containsValueForKey:@"passthroughGestures"]) _passthroughGestures = [coder decodeBoolForKey:@"passthroughGestures"];
+        if ([coder containsValueForKey:@"holdTouchpadEnabled"]) _holdTouchpadEnabled = [coder decodeBoolForKey:@"holdTouchpadEnabled"];
+        if ([coder containsValueForKey:@"alwaysHideStatusBar"]) _alwaysHideStatusBar = [coder decodeBoolForKey:@"alwaysHideStatusBar"];
+        _scrollSensitivity = DecodeSensitivity(coder, @"scrollSensitivity");
+        _touchpadPinchSensitivity = DecodeSensitivity(coder, @"touchpadPinchSensitivity");
+        _singlePointPinchSensitivity = DecodeSensitivity(coder, @"singlePointPinchSensitivity");
+        _twoFingerSlideSensitivity = DecodeSensitivity(coder, @"twoFingerSlideSensitivity");
+        _rotationSensitivity = DecodeSensitivity(coder, @"rotationSensitivity");
+        if ([coder containsValueForKey:@"doubleTapDragAction"]) self.doubleTapDragAction = [coder decodeObjectOfClass:NSString.class forKey:@"doubleTapDragAction"] ?: _doubleTapDragAction;
+        if ([coder containsValueForKey:@"twoFingerTapAction"]) self.twoFingerTapAction = [coder decodeObjectOfClass:NSString.class forKey:@"twoFingerTapAction"] ?: _twoFingerTapAction;
+        if ([coder containsValueForKey:@"swipeAction"]) self.swipeAction = [coder decodeObjectOfClass:NSString.class forKey:@"swipeAction"] ?: _swipeAction;
+        if ([coder containsValueForKey:@"pinchInAction"]) self.pinchInAction = [coder decodeObjectOfClass:NSString.class forKey:@"pinchInAction"] ?: _pinchInAction;
+        if ([coder containsValueForKey:@"pinchOutAction"]) self.pinchOutAction = [coder decodeObjectOfClass:NSString.class forKey:@"pinchOutAction"] ?: _pinchOutAction;
+        if ([coder containsValueForKey:@"rotationAction"]) self.rotationAction = [coder decodeObjectOfClass:NSString.class forKey:@"rotationAction"] ?: _rotationAction;
+    }
+    return self;
+}
+
+- (BOOL)isEqual:(id)object {
+    if (object == self) return YES;
+    if (![object isKindOfClass:OSCProfileControls.class]) return NO;
+    OSCProfileControls *other = object;
+    return self.enablePinch == other.enablePinch &&
+           self.touchpadCtrlDownForPinch == other.touchpadCtrlDownForPinch &&
+           self.singlePointCtrlDownForPinch == other.singlePointCtrlDownForPinch &&
+           self.passthroughGestures == other.passthroughGestures &&
+           self.holdTouchpadEnabled == other.holdTouchpadEnabled &&
+           self.alwaysHideStatusBar == other.alwaysHideStatusBar &&
+           (float)self.scrollSensitivity == (float)other.scrollSensitivity &&
+           (float)self.touchpadPinchSensitivity == (float)other.touchpadPinchSensitivity &&
+           (float)self.singlePointPinchSensitivity == (float)other.singlePointPinchSensitivity &&
+           (float)self.twoFingerSlideSensitivity == (float)other.twoFingerSlideSensitivity &&
+           (float)self.rotationSensitivity == (float)other.rotationSensitivity &&
+           [self.doubleTapDragAction isEqualToString:other.doubleTapDragAction] &&
+           [self.twoFingerTapAction isEqualToString:other.twoFingerTapAction] &&
+           [self.swipeAction isEqualToString:other.swipeAction] &&
+           [self.pinchInAction isEqualToString:other.pinchInAction] &&
+           [self.pinchOutAction isEqualToString:other.pinchOutAction] &&
+           [self.rotationAction isEqualToString:other.rotationAction];
+}
+
+- (NSUInteger)hash {
+    return self.swipeAction.hash ^ self.rotationAction.hash ^ self.pinchInAction.hash;
+}
+
+- (id)copyWithZone:(NSZone *)zone {
+    OSCProfileControls *copy = [[OSCProfileControls allocWithZone:zone] init];
+    copy.enablePinch = self.enablePinch;
+    copy.touchpadCtrlDownForPinch = self.touchpadCtrlDownForPinch;
+    copy.singlePointCtrlDownForPinch = self.singlePointCtrlDownForPinch;
+    copy.passthroughGestures = self.passthroughGestures;
+    copy.holdTouchpadEnabled = self.holdTouchpadEnabled;
+    copy.alwaysHideStatusBar = self.alwaysHideStatusBar;
+    copy.scrollSensitivity = self.scrollSensitivity;
+    copy.touchpadPinchSensitivity = self.touchpadPinchSensitivity;
+    copy.singlePointPinchSensitivity = self.singlePointPinchSensitivity;
+    copy.twoFingerSlideSensitivity = self.twoFingerSlideSensitivity;
+    copy.rotationSensitivity = self.rotationSensitivity;
+    copy.doubleTapDragAction = self.doubleTapDragAction;
+    copy.twoFingerTapAction = self.twoFingerTapAction;
+    copy.swipeAction = self.swipeAction;
+    copy.pinchInAction = self.pinchInAction;
+    copy.pinchOutAction = self.pinchOutAction;
+    copy.rotationAction = self.rotationAction;
+    return copy;
+}
+
+@end
+
 @implementation OSCProfile
+
+- (instancetype)init {
+    if ((self = [super init])) _controls = [OSCProfileControls new];
+    return self;
+}
 
 - (id) initWithName:(NSString*)name buttonStates:(NSMutableArray*)buttonStates isSelected:(BOOL)isSelected {
     if ((self = [self init])) {
@@ -57,6 +181,7 @@
     [encoder encodeInt:self.controllerGyroSwitchToggle forKey:@"controllerGyroSwitchToggle"];
     [encoder encodeFloat:self.pointerVelocityModeDivider forKey:@"pointerVelocityModeDivider"];
     [encoder encodeInt:self.touchMode forKey:@"touchMode"];
+    [encoder encodeObject:self.controls forKey:@"profileControls"];
     [encoder encodeFloat:self.touchPointerVelocityFactor forKey:@"touchPointerVelocityFactor"];
     [encoder encodeCGPoint:self.normalizedStreamViewOffset forKey:@"normalizedStreamViewOffset"];
     [encoder encodeFloat:self.streamViewScale forKey:@"streamViewScale"];
@@ -82,6 +207,11 @@
 
 - (id) initWithCoder:(NSCoder*)decoder {
     if (self = [super init]) {
+        if ([decoder containsValueForKey:@"profileControls"]) {
+            _controls = [decoder decodeObjectOfClass:OSCProfileControls.class forKey:@"profileControls"];
+        }
+        _needsControlsMigration = _controls == nil;
+        if (_needsControlsMigration) _controls = [OSCProfileControls new];
         self.profileIdentifier = [decoder containsValueForKey:@"profileIdentifier"] ?
             [decoder decodeObjectOfClass:NSString.class forKey:@"profileIdentifier"] : nil;
         self.name =
@@ -241,6 +371,7 @@
     copy.controllerGyroSwitchHold = self.controllerGyroSwitchHold;
     copy.controllerGyroSwitchToggle = self.controllerGyroSwitchToggle;
     copy.touchMode = self.touchMode;
+    copy.controls = [self.controls copy];
     copy.pointerVelocityModeDivider = self.pointerVelocityModeDivider;
     copy.touchPointerVelocityFactor = self.touchPointerVelocityFactor;
     copy.normalizedStreamViewOffset = self.normalizedStreamViewOffset;
