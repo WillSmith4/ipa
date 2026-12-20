@@ -205,14 +205,15 @@ int main(void) {
             down(600, 500);
             assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(100, 100)));
             hold();
-            assert(positions == absoluteBefore + 1 && CGPointEqualToPoint(cursor, CGPointMake(600, 500)));
+            assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(100, 100)));
             // Simulate host acceleration. A direct tap must use the actual
             // pointer even when it differs from the client-side estimate.
             hostSpeed = 2;
             moveTo(625, 520);
             lift();
             hostSpeed = 1;
-            verifyTap(CGPointMake(664, 536), doubleEnabled, NO);
+            assert(positions == absoluteBefore);
+            verifyTap(CGPointMake(164, 136), doubleEnabled, NO);
 
             down(180, 160);
             hold();
@@ -220,7 +221,26 @@ int main(void) {
             down(440, 350);
             hold();
             lift();
-            verifyTap(CGPointMake(440, 350), doubleEnabled, NO);
+            verifyTap(CGPointMake(180, 160), doubleEnabled, NO);
+
+            // Repeated lifts accumulate relative motion from each new finger
+            // sample. A subsequent swipe must not lose the combined target.
+            down(100, 200);
+            hold();
+            moveTo(125, 220);
+            lift();
+            absoluteBefore = positions;
+            down(700, 500);
+            hold();
+            moveTo(725, 480);
+            lift();
+            down(300, 400);
+            hold();
+            moveTo(275, 420);
+            lift();
+            assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(132, 218)));
+            [view updateSwipeDragCursorLocation:CGPointMake(750, 650)];
+            verifyTap(CGPointMake(132, 218), doubleEnabled, YES);
 
             down(120, 130);
             hold();

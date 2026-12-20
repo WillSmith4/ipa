@@ -149,9 +149,10 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     doubleTapTimestamp = 0;
     previousSample = movingTouchLocation;
     if (hasHoldTarget) {
-        // Touch down was deferred in case this was the one-shot tap. A new
-        // hold starts at the new finger, before its first relative movement.
-        [streamView updateSwipeDragCursorLocation:previousSample];
+        // Recontact only resets the finger sample. Keep the host pointer
+        // where it is and continue the saved estimate for subsequent deltas.
+        holdCursor = holdTarget;
+        return;
     }
     CGPoint point = [streamView adjustCoordinatesForVideoArea:previousSample];
     CGSize area = [streamView getVideoAreaSize];

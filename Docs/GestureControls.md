@@ -94,7 +94,7 @@ and old hotkeys enable pointer motion without sending any assigned input.
 Hold still for 0.65 seconds, then slide to move the pointer. The original
 Moonlight touchpad scales relative movement to a 1280 × 720 reference area
 and sends integer deltas to the host from the first movement. Lift without
-clicking. A new hold places the pointer under the new finger once recognized.
+clicking. Hold again anywhere to continue moving the pointer without a jump.
 The next single tap sends a left click without moving the pointer. Swipe,
 pinch, rotation, two-finger tap and double-tap drag leave this tap available.
 If another gesture repositions the pointer, the client restores its estimate
@@ -203,7 +203,7 @@ vertical hand translation during rotation (vertical mouse motion with unchanged 
 and taps/double taps when Swipe is Off and when it is enabled. In Single Point,
 verify a 0.65-second hold moves without clicking. Try a swipe, pinch, rotation,
 two-finger tap and double-tap drag before tapping elsewhere. Only the first
-single tap should click the saved position. Repeat a hold elsewhere to start at the new finger position. Test
+single tap should click the saved position. Repeat a hold elsewhere and verify the cursor stays put until you move. Test
 with the switch off and check the same gestures keep their normal behavior.
 Test dragging and long press with Delay Left Click both On and Off.
 The IPA is unsigned and must be signed for installation on an iOS device.
