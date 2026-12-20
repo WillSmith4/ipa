@@ -9,14 +9,7 @@ static double now = 100;
 static double CACurrentMediaTime(void) { return now; }
 enum { BUTTON_LEFT = 1, BUTTON_RIGHT = 3, BUTTON_ACTION_PRESS = 7, BUTTON_ACTION_RELEASE = 8 };
 static CGPoint cursor, click;
-static int positions, presses, releases, relativeMoves;
-static int hostSpeed = 1;
-static void LiSendMouseMoveEvent(short dx, short dy) {
-    assert(dx || dy);
-    cursor.x += dx * hostSpeed;
-    cursor.y += dy * hostSpeed;
-    relativeMoves++;
-}
+static int positions, presses, releases;
 static void LiSendMouseButtonEvent(int action, int button) {
     if (action == BUTTON_ACTION_PRESS) {
         assert(button == BUTTON_LEFT);
@@ -26,7 +19,9 @@ static void LiSendMouseButtonEvent(int action, int button) {
 }
 static void LiSendMousePositionEventOrdered(short x, short y, short w, short h) {
     assert(x >= 0 && x < w && y >= 0 && y < h);
-    cursor = CGPointMake(x, y);
+    // The test video is letterboxed with a 100-point top margin.
+    assert(w == 1000 && h == 600);
+    cursor = CGPointMake(x, y + 100);
     positions++;
 }
 
@@ -34,10 +29,9 @@ static void LiSendMousePositionEventOrdered(short x, short y, short w, short h) 
 @property NSUInteger cursorPositionRevision;
 @end
 @implementation StreamView
-- (CGSize)streamPixelSize { return CGSizeMake(1000, 800); }
 - (CGRect)bounds { return CGRectMake(0, 0, 1000, 800); }
-- (CGSize)getVideoAreaSize { return self.bounds.size; }
-- (CGPoint)adjustCoordinatesForVideoArea:(CGPoint)p { return p; }
+- (CGSize)getVideoAreaSize { return CGSizeMake(1000, 600); }
+- (CGPoint)adjustCoordinatesForVideoArea:(CGPoint)p { return CGPointMake(p.x, p.y - 100); }
 - (void)updateCursorLocation:(CGPoint)p isMouse:(BOOL)mouse { cursor = p; positions++; self.cursorPositionRevision++; }
 - (void)updateSwipeDragCursorLocation:(CGPoint)p { cursor = p; positions++; self.cursorPositionRevision++; }
 @end
@@ -123,7 +117,6 @@ static void hold(void) {
     assert([handler isHoldTouchpadActive]);
 }
 static void verifyTap(CGPoint target, BOOL doubleEnabled, BOOL restore) {
-    now += 1;
     int before = presses, previous = positions;
     down(700, 500);
     moveTo(701, 501);
@@ -158,17 +151,18 @@ int main(void) {
             presses = releases = 0;
             down(100, 200);
             hold();
-            int absoluteBefore = positions, relativeBefore = relativeMoves;
+            int absoluteBefore = positions;
             moveTo(100.5, 200.5);
-            assert(relativeMoves == relativeBefore);
+            assert(CGPointEqualToPoint(cursor, CGPointMake(100.5, 200.5)));
             moveTo(101, 202);
-            assert(relativeMoves == relativeBefore + 1);
-            assert(CGPointEqualToPoint(cursor, CGPointMake(101, 201)));
-            moveTo(126, 182);
+            assert(CGPointEqualToPoint(cursor, CGPointMake(101, 202)));
+            moveTo(826, 582);
+            assert(CGPointEqualToPoint(cursor, CGPointMake(826, 582)));
+            assert(positions == absoluteBefore + 3);
+            // UIKit may report a different final sample on finger up.
+            CGPoint target = CGPointMake(830, 590);
+            touch.point = target;
             lift();
-            // The test view is 1000 x 800. 25 * 1.28 = 32, -20 * 0.9 = -18.
-            CGPoint target = CGPointMake(133, 183);
-            assert(positions == absoluteBefore && relativeMoves == relativeBefore + 2);
             assert(CGPointEqualToPoint(cursor, target) && !presses && !releases);
             assert(![handler isHoldTouchpadActive] && [handler hasPendingHoldTap]);
 
@@ -198,22 +192,21 @@ int main(void) {
             }
             verifyTap(target, doubleEnabled, YES);
 
+            int beforePresses = presses, beforeReleases = releases;
             down(100, 100);
             hold();
+            moveTo(140, 180);
             lift();
             absoluteBefore = positions;
             down(600, 500);
-            assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(100, 100)));
+            assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(140, 180)));
             hold();
-            assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(100, 100)));
-            // Simulate host acceleration. A direct tap must use the actual
-            // pointer even when it differs from the client-side estimate.
-            hostSpeed = 2;
+            assert(positions == absoluteBefore + 1 && CGPointEqualToPoint(cursor, CGPointMake(600, 500)));
             moveTo(625, 520);
+            assert(CGPointEqualToPoint(cursor, CGPointMake(625, 520)));
             lift();
-            hostSpeed = 1;
-            assert(positions == absoluteBefore);
-            verifyTap(CGPointMake(164, 136), doubleEnabled, NO);
+            assert(presses == beforePresses && releases == beforeReleases);
+            verifyTap(CGPointMake(625, 520), doubleEnabled, NO);
 
             down(180, 160);
             hold();
@@ -221,15 +214,14 @@ int main(void) {
             down(440, 350);
             hold();
             lift();
-            verifyTap(CGPointMake(180, 160), doubleEnabled, NO);
+            verifyTap(CGPointMake(440, 350), doubleEnabled, NO);
 
-            // Repeated lifts accumulate relative motion from each new finger
-            // sample. A subsequent swipe must not lose the combined target.
+            // Repeated holds replace the target. An intervening swipe must
+            // restore the last point in the video, not the new tap location.
             down(100, 200);
             hold();
             moveTo(125, 220);
             lift();
-            absoluteBefore = positions;
             down(700, 500);
             hold();
             moveTo(725, 480);
@@ -238,9 +230,22 @@ int main(void) {
             hold();
             moveTo(275, 420);
             lift();
-            assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(132, 218)));
+            assert(CGPointEqualToPoint(cursor, CGPointMake(275, 420)));
             [view updateSwipeDragCursorLocation:CGPointMake(750, 650)];
-            verifyTap(CGPointMake(132, 218), doubleEnabled, YES);
+            verifyTap(CGPointMake(275, 420), doubleEnabled, YES);
+
+            // Two quick taps also consume only one exception.
+            down(120, 210);
+            hold();
+            moveTo(160, 280);
+            lift();
+            down(500, 300);
+            lift();
+            down(510, 310);
+            lift();
+            assert(CGPointEqualToPoint(cursor, CGPointMake(510, 310)));
+            assert(![handler hasPendingHoldTap]);
+            [handler touchesCancelled:single withEvent:nil];
 
             down(120, 130);
             hold();
@@ -259,7 +264,7 @@ int main(void) {
         assert(presses == 1 && ![handler valueForKey:@"longPressTimer"]);
         lift();
         assert(![handler hasPendingHoldTap]);
-        puts("Single Point hold touchpad tests passed");
+        puts("Single Point direct hold pointer tests passed");
     }
     return 0;
 }

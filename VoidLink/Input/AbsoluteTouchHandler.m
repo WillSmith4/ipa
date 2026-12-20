@@ -15,7 +15,7 @@
 #include <Limelight.h>
 #include "../../moonlight-common/OrderedMousePosition.h"
 
-// How long the finger must be stationary to start relative pointer movement
+// How long the finger must be stationary to start button-free pointer tracking
 #define LONG_PRESS_ACTIVATION_DELAY 0.650f
 
 // How far the finger can move before it cancels the pending hold
@@ -64,12 +64,12 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     
     bool longPressTriggered;
     BOOL holdTouchpadEnabled;
-    CGPoint previousSample, holdCursor;
     NSUInteger holdTargetRevision;
     // A completed hold survives other gestures. Only a confirmed single tap
     // consumes it. Keep the in-progress hold separate in case UIKit cancels it.
     BOOL hasHoldTarget, tapCandidate, possibleDoubleDrag;
     CGPoint holdTarget;
+    CGSize holdTargetArea;
     NSTimer *tapConfirmationTimer;
     NSTimer *holdClickRelease;
     GestureDoubleTapDragAction *doubleTapDragAction;
@@ -136,47 +136,15 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     [holdClickRelease fire];
 }
 
-- (void)sendOrderedHoldPosition:(CGPoint)point {
-    CGSize size = streamView.streamPixelSize;
-    LiSendMousePositionEventOrdered(point.x, point.y, size.width, size.height);
-}
-
 - (void)onLongPressStart:(NSTimer*)timer {
     if (timer != longPressTimer || !holdTouchpadEnabled || !capturedTouch ||
         multiTouchesDetected || dragButtonDown || ![self touchDidntMoveOnScreen:movingTouchLocation]) return;
 
     longPressTriggered = true;
     doubleTapTimestamp = 0;
-    previousSample = movingTouchLocation;
-    if (hasHoldTarget) {
-        // Recontact only resets the finger sample. Keep the host pointer
-        // where it is and continue the saved estimate for subsequent deltas.
-        holdCursor = holdTarget;
-        return;
-    }
-    CGPoint point = [streamView adjustCoordinatesForVideoArea:previousSample];
-    CGSize area = [streamView getVideoAreaSize];
-    CGSize size = streamView.streamPixelSize;
-    holdCursor = CGPointMake(round(MIN(1, floor(point.x) / MAX(1, floor(area.width) - 1)) * (size.width - 1)),
-                             round(MIN(1, floor(point.y) / MAX(1, floor(area.height) - 1)) * (size.height - 1)));
-}
-
-- (void)moveHoldTouchpad:(CGPoint)point {
-    // Original Moonlight trackpad scaling. Keep the last emitted sample so
-    // sub-pixel movement accumulates until at least one axis has a whole step.
-    CGSize bounds = streamView.bounds.size;
-    if (bounds.width <= 0 || bounds.height <= 0) return;
-    int dx = (point.x - previousSample.x) * (1280.0 / bounds.width);
-    int dy = (point.y - previousSample.y) * (720.0 / bounds.height);
-    if (!dx && !dy) return;
-    LiSendMouseMoveEvent(dx, dy);
-    previousSample = point;
-
-    // Only needed if another gesture repositions the pointer before the tap.
-    // The host applies its own acceleration and doesn't report its final point.
-    CGSize size = streamView.streamPixelSize;
-    holdCursor.x = MIN(size.width - 1, MAX(0, holdCursor.x + dx));
-    holdCursor.y = MIN(size.height - 1, MAX(0, holdCursor.y + dy));
+    // A repeat touch could still be the one-shot tap until the timer fires.
+    // Position the pointer now, without starting the swipe's input binding.
+    [streamView updateSwipeDragCursorLocation:movingTouchLocation];
 }
 
 - (void)confirmHoldTap {
@@ -188,7 +156,7 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     lastTouchUp = nil;
     // A direct tap must click the actual host cursor without any warp.
     if (streamView.cursorPositionRevision != holdTargetRevision) {
-        [self sendOrderedHoldPosition:holdTarget];
+        LiSendMousePositionEventOrdered(holdTarget.x, holdTarget.y, holdTargetArea.width, holdTargetArea.height);
     }
     LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
     holdClickRelease = [NSTimer timerWithTimeInterval:0.03 target:self
@@ -348,7 +316,7 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     
     movingTouchLocation = [capturedTouch locationInView:streamView];
     if (longPressTriggered) {
-        [self moveHoldTouchpad:movingTouchLocation];
+        [streamView updateCursorLocation:movingTouchLocation isMouse:NO];
         return;
     }
     if (tapCandidate) {
@@ -427,7 +395,13 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
         CGPoint touchEndLocation = [capturedTouch locationInView:streamView];
         
         if (longPressTriggered) {
-            holdTarget = holdCursor;
+            if (!CGPointEqualToPoint(touchEndLocation, movingTouchLocation)) {
+                [streamView updateCursorLocation:touchEndLocation isMouse:NO];
+            }
+            // Preserve the exact video coordinates even if the view is resized
+            // or another gesture moves the pointer before the one-shot tap.
+            holdTarget = [streamView adjustCoordinatesForVideoArea:touchEndLocation];
+            holdTargetArea = [streamView getVideoAreaSize];
             holdTargetRevision = streamView.cursorPositionRevision;
             hasHoldTarget = YES;
             longPressTriggered = tapCandidate = NO;

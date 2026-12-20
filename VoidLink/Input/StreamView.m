@@ -126,7 +126,6 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
     self->_interactionDelegate = interactionDelegate;
     self->streamAspectRatio = (float)streamConfig.width / (float)streamConfig.height;
     self.streamAspectRatio = self->streamAspectRatio;
-    _streamPixelSize = CGSizeMake(streamConfig.width, streamConfig.height);
     _widgetSizeTransition = keepWidgetSize;
     
     settings = [[[DataManager alloc] init] getSettings];
