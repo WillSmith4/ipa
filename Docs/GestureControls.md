@@ -91,12 +91,14 @@ These switches do not change host mouse or camera bindings.
 longPressAction field stores TOUCHPAD or NONE. Old disabled settings stay off
 and old hotkeys enable pointer motion without sending any assigned input.
 
-Hold still for 0.65 seconds, then slide to move the pointer. Touchpad's movement
-threshold and speed apply to both axes. The client accumulates movement in
-stream pixels to keep the target reproducible even after other gestures.
-Lift without clicking. A second hold continues from the saved point. The next
-single tap clicks there once. Swipe, pinch, rotation, two-finger tap and
-double-tap drag leave the target available. With double-tap drag enabled,
+Hold still for 0.65 seconds, then slide to move the pointer. The original
+Moonlight touchpad scales relative movement to a 1280 × 720 reference area
+and sends integer deltas to the host from the first movement. Lift without
+clicking. A new hold places the pointer under the new finger once recognized.
+The next single tap sends a left click without moving the pointer. Swipe,
+pinch, rotation, two-finger tap and double-tap drag leave this tap available.
+If another gesture repositions the pointer, the client restores its estimate
+of the previous position. Host acceleration can affect this estimate. With double-tap drag enabled,
 only the pending tap waits for the remaining double-tap window. With Delay
 Left Click off, an enabled hold defers button down until movement or lift
 to avoid an unintended click. Turning off Long Press restores immediate down.
@@ -201,7 +203,7 @@ vertical hand translation during rotation (vertical mouse motion with unchanged 
 and taps/double taps when Swipe is Off and when it is enabled. In Single Point,
 verify a 0.65-second hold moves without clicking. Try a swipe, pinch, rotation,
 two-finger tap and double-tap drag before tapping elsewhere. Only the first
-single tap should click the saved position. Repeat a hold to adjust it. Test
+single tap should click the saved position. Repeat a hold elsewhere to start at the new finger position. Test
 with the switch off and check the same gestures keep their normal behavior.
 Test dragging and long press with Delay Left Click both On and Off.
 The IPA is unsigned and must be signed for installation on an iOS device.

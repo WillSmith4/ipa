@@ -64,9 +64,8 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     
     bool longPressTriggered;
     BOOL holdTouchpadEnabled;
-    CGFloat pointerSpeed, slideThreshold;
-    CGPoint holdOrigin, previousSample, holdCursor;
-    BOOL holdMoving;
+    CGPoint previousSample, holdCursor;
+    NSUInteger holdTargetRevision;
     // A completed hold survives other gestures. Only a confirmed single tap
     // consumes it. Keep the in-progress hold separate in case UIKit cancels it.
     BOOL hasHoldTarget, tapCandidate, possibleDoubleDrag;
@@ -89,8 +88,6 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     
     _delayMouseLeftClick = settings.delayLeftClick;
     holdTouchpadEnabled = settings.holdTouchpadEnabled;
-    pointerSpeed = settings.mousePointerVelocityFactor.floatValue;
-    slideThreshold = settings.relativeTouchSlideThreshold.floatValue;
     doubleTapDragAction = [[GestureDoubleTapDragAction alloc] initWithAction:settings.doubleTapDragAction ?: @"MOUSE_LEFT"];
     // _delayMouseLeftClick = true;
     dragButtonDown = false;
@@ -150,39 +147,35 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
 
     longPressTriggered = true;
     doubleTapTimestamp = 0;
-    holdMoving = NO;
-    holdOrigin = movingTouchLocation;
+    previousSample = movingTouchLocation;
     if (hasHoldTarget) {
-        holdCursor = holdTarget;
-        [self sendOrderedHoldPosition:holdCursor];
-    } else {
-        CGPoint point = [streamView adjustCoordinatesForVideoArea:holdOrigin];
-        CGSize area = [streamView getVideoAreaSize];
-        CGSize size = streamView.streamPixelSize;
-        holdCursor = CGPointMake(round(MIN(1, floor(point.x) / MAX(1, floor(area.width) - 1)) * (size.width - 1)),
-                                 round(MIN(1, floor(point.y) / MAX(1, floor(area.height) - 1)) * (size.height - 1)));
+        // Touch down was deferred in case this was the one-shot tap. A new
+        // hold starts at the new finger, before its first relative movement.
+        [streamView updateSwipeDragCursorLocation:previousSample];
     }
+    CGPoint point = [streamView adjustCoordinatesForVideoArea:previousSample];
+    CGSize area = [streamView getVideoAreaSize];
+    CGSize size = streamView.streamPixelSize;
+    holdCursor = CGPointMake(round(MIN(1, floor(point.x) / MAX(1, floor(area.width) - 1)) * (size.width - 1)),
+                             round(MIN(1, floor(point.y) / MAX(1, floor(area.height) - 1)) * (size.height - 1)));
 }
 
 - (void)moveHoldTouchpad:(CGPoint)point {
-    // Match RelativeTouchHandler's dead zone, first sample and integer deltas.
-    if (!holdMoving) {
-        if ([self isAdjacentPoints:point from:holdOrigin tolerance:slideThreshold]) return;
-        previousSample = point;
-        holdMoving = YES;
-        return;
-    }
-    int dx = (point.x - previousSample.x) * 1.35 * pointerSpeed;
-    int dy = (point.y - previousSample.y) * 1.35 * pointerSpeed;
+    // Original Moonlight trackpad scaling. Keep the last emitted sample so
+    // sub-pixel movement accumulates until at least one axis has a whole step.
+    CGSize bounds = streamView.bounds.size;
+    if (bounds.width <= 0 || bounds.height <= 0) return;
+    int dx = (point.x - previousSample.x) * (1280.0 / bounds.width);
+    int dy = (point.y - previousSample.y) * (720.0 / bounds.height);
     if (!dx && !dy) return;
+    LiSendMouseMoveEvent(dx, dy);
     previousSample = point;
-    // The host never reports the result of relative mouse acceleration. Apply
-    // the deltas in stream pixels so another gesture can move away and we can
-    // still reproduce the exact same point before the click.
+
+    // Only needed if another gesture repositions the pointer before the tap.
+    // The host applies its own acceleration and doesn't report its final point.
     CGSize size = streamView.streamPixelSize;
     holdCursor.x = MIN(size.width - 1, MAX(0, holdCursor.x + dx));
     holdCursor.y = MIN(size.height - 1, MAX(0, holdCursor.y + dy));
-    LiSendMousePositionEvent(holdCursor.x, holdCursor.y, size.width, size.height);
 }
 
 - (void)confirmHoldTap {
@@ -192,7 +185,10 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
     hasHoldTarget = NO;
     doubleTapTimestamp = 0;
     lastTouchUp = nil;
-    [self sendOrderedHoldPosition:holdTarget];
+    // A direct tap must click the actual host cursor without any warp.
+    if (streamView.cursorPositionRevision != holdTargetRevision) {
+        [self sendOrderedHoldPosition:holdTarget];
+    }
     LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
     holdClickRelease = [NSTimer timerWithTimeInterval:0.03 target:self
         selector:@selector(releaseHoldClick:) userInfo:nil repeats:NO];
@@ -431,6 +427,7 @@ static int mouseButtonForCursorMove = BUTTON_LEFT;
         
         if (longPressTriggered) {
             holdTarget = holdCursor;
+            holdTargetRevision = streamView.cursorPositionRevision;
             hasHoldTarget = YES;
             longPressTriggered = tapCandidate = NO;
             capturedTouch = nil;

@@ -1603,6 +1603,7 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
 - (void)updateSwipeDragCursorLocation:(CGPoint)location {
     CGPoint position = [self adjustCoordinatesForVideoArea:location];
     CGSize size = [self getVideoAreaSize];
+    _cursorPositionRevision++;
     LiSendMousePositionEventOrdered(position.x, position.y, size.width, size.height);
 }
 
@@ -1619,6 +1620,7 @@ static NSString * const KeyboardInputSentinel = @"\u200B";
     // mouse motion when using a Citrix X1 mouse.
     if (normalizedLocation.x != lastMouseX || normalizedLocation.y != lastMouseY || !isMouse) {
         if (lastMouseX != 0 || lastMouseY != 0 || !isMouse) {
+            _cursorPositionRevision++;
             LiSendMousePositionEvent(normalizedLocation.x, normalizedLocation.y, videoSize.width, videoSize.height);
         }
         

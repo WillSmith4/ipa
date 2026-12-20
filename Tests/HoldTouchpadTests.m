@@ -9,7 +9,14 @@ static double now = 100;
 static double CACurrentMediaTime(void) { return now; }
 enum { BUTTON_LEFT = 1, BUTTON_RIGHT = 3, BUTTON_ACTION_PRESS = 7, BUTTON_ACTION_RELEASE = 8 };
 static CGPoint cursor, click;
-static int positions, presses, releases;
+static int positions, presses, releases, relativeMoves;
+static int hostSpeed = 1;
+static void LiSendMouseMoveEvent(short dx, short dy) {
+    assert(dx || dy);
+    cursor.x += dx * hostSpeed;
+    cursor.y += dy * hostSpeed;
+    relativeMoves++;
+}
 static void LiSendMouseButtonEvent(int action, int button) {
     if (action == BUTTON_ACTION_PRESS) {
         assert(button == BUTTON_LEFT);
@@ -17,22 +24,22 @@ static void LiSendMouseButtonEvent(int action, int button) {
         presses++;
     } else if (button == BUTTON_LEFT) releases++;
 }
-static void LiSendMousePositionEvent(short x, short y, short w, short h) {
+static void LiSendMousePositionEventOrdered(short x, short y, short w, short h) {
     assert(x >= 0 && x < w && y >= 0 && y < h);
     cursor = CGPointMake(x, y);
     positions++;
 }
-#define LiSendMousePositionEventOrdered LiSendMousePositionEvent
 
 @interface StreamView : NSObject
+@property NSUInteger cursorPositionRevision;
 @end
 @implementation StreamView
 - (CGSize)streamPixelSize { return CGSizeMake(1000, 800); }
 - (CGRect)bounds { return CGRectMake(0, 0, 1000, 800); }
 - (CGSize)getVideoAreaSize { return self.bounds.size; }
 - (CGPoint)adjustCoordinatesForVideoArea:(CGPoint)p { return p; }
-- (void)updateCursorLocation:(CGPoint)p isMouse:(BOOL)mouse { cursor = p; positions++; }
-- (void)updateSwipeDragCursorLocation:(CGPoint)p { cursor = p; positions++; }
+- (void)updateCursorLocation:(CGPoint)p isMouse:(BOOL)mouse { cursor = p; positions++; self.cursorPositionRevision++; }
+- (void)updateSwipeDragCursorLocation:(CGPoint)p { cursor = p; positions++; self.cursorPositionRevision++; }
 @end
 @interface UIScreen : NSObject @end
 @implementation UIScreen
@@ -97,7 +104,7 @@ static void down(int x, int y) {
     single = [NSSet setWithObject:touch];
     [handler touchesBegan:single withEvent:single];
 }
-static void moveTo(int x, int y) {
+static void moveTo(CGFloat x, CGFloat y) {
     touch.point = CGPointMake(x, y);
     [handler touchesMoved:single withEvent:single];
 }
@@ -115,7 +122,7 @@ static void hold(void) {
     fire(@"longPressTimer");
     assert([handler isHoldTouchpadActive]);
 }
-static void verifyTap(CGPoint target, BOOL doubleEnabled) {
+static void verifyTap(CGPoint target, BOOL doubleEnabled, BOOL restore) {
     now += 1;
     int before = presses, previous = positions;
     down(700, 500);
@@ -127,6 +134,7 @@ static void verifyTap(CGPoint target, BOOL doubleEnabled) {
         fire(@"tapConfirmationTimer");
     }
     assert(presses == before + 1 && CGPointEqualToPoint(click, target));
+    assert(positions == previous + (restore ? 1 : 0));
     assert(![handler hasPendingHoldTap]);
     fire(@"holdClickRelease");
     now += 1;
@@ -150,12 +158,17 @@ int main(void) {
             presses = releases = 0;
             down(100, 200);
             hold();
-            moveTo(104, 204);
-            moveTo(110, 210);
-            assert(CGPointEqualToPoint(cursor, CGPointMake(100, 200)));
-            moveTo(120, 190);
+            int absoluteBefore = positions, relativeBefore = relativeMoves;
+            moveTo(100.5, 200.5);
+            assert(relativeMoves == relativeBefore);
+            moveTo(101, 202);
+            assert(relativeMoves == relativeBefore + 1);
+            assert(CGPointEqualToPoint(cursor, CGPointMake(101, 201)));
+            moveTo(126, 182);
             lift();
-            CGPoint target = CGPointMake(127, 146);
+            // The test view is 1000 x 800. 25 * 1.28 = 32, -20 * 0.9 = -18.
+            CGPoint target = CGPointMake(133, 183);
+            assert(positions == absoluteBefore && relativeMoves == relativeBefore + 2);
             assert(CGPointEqualToPoint(cursor, target) && !presses && !releases);
             assert(![handler isHoldTouchpadActive] && [handler hasPendingHoldTap]);
 
@@ -166,7 +179,7 @@ int main(void) {
             [handler touchesEnded:pair withEvent:pair];
             down(350, 240);
             [handler touchesCancelled:single withEvent:nil];
-            cursor = CGPointMake(800, 600);
+            [view updateCursorLocation:CGPointMake(800, 600) isMouse:NO];
             assert(!presses && [handler hasPendingHoldTap]);
             // Legacy MOUSE_LEFT swipe is handled without UIKit cancellation.
             down(200, 300);
@@ -183,17 +196,31 @@ int main(void) {
                 lift();
                 assert([handler hasPendingHoldTap] && ![handler isDoubleTapDragging]);
             }
-            verifyTap(target, doubleEnabled);
+            verifyTap(target, doubleEnabled, YES);
 
             down(100, 100);
             hold();
             lift();
+            absoluteBefore = positions;
             down(600, 500);
+            assert(positions == absoluteBefore && CGPointEqualToPoint(cursor, CGPointMake(100, 100)));
             hold();
-            moveTo(620, 510);
-            moveTo(630, 520);
+            assert(positions == absoluteBefore + 1 && CGPointEqualToPoint(cursor, CGPointMake(600, 500)));
+            // Simulate host acceleration. A direct tap must use the actual
+            // pointer even when it differs from the client-side estimate.
+            hostSpeed = 2;
+            moveTo(625, 520);
             lift();
-            verifyTap(CGPointMake(127, 127), doubleEnabled);
+            hostSpeed = 1;
+            verifyTap(CGPointMake(664, 536), doubleEnabled, NO);
+
+            down(180, 160);
+            hold();
+            lift();
+            down(440, 350);
+            hold();
+            lift();
+            verifyTap(CGPointMake(440, 350), doubleEnabled, NO);
 
             down(120, 130);
             hold();

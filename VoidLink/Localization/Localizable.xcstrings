@@ -602,13 +602,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In Single Point, hold one finger still for 0.65 seconds, then slide it like a touchpad. Lift without clicking. Your next single tap clicks at the saved cursor position, wherever you tap. Other gestures keep that position available. Hold again to adjust it."
+            "value": "In Single Point, hold one finger still for 0.65 seconds, then slide it like a touchpad. Lift without clicking. Your next single tap clicks at the saved cursor position, wherever you tap. Other gestures keep that position available. Hold again to place the cursor under your finger."
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "W trybie Single Point przytrzymaj palec nieruchomo przez 0,65 s, a potem przesuwaj go jak po touchpadzie. Podniesienie palca nie powoduje kliknięcia. Następne pojedyncze tapnięcie w dowolnym miejscu kliknie lewym przyciskiem w zapamiętanej pozycji kursora. Inne gesty jej nie kasują. Przytrzymaj ponownie, aby ją poprawić."
+            "value": "W trybie Single Point przytrzymaj palec nieruchomo przez 0,65 s, a potem przesuwaj go jak po touchpadzie. Podniesienie palca nie powoduje kliknięcia. Następne pojedyncze tapnięcie w dowolnym miejscu kliknie lewym przyciskiem w zapamiętanej pozycji kursora. Inne gesty jej nie kasują. Kolejne przytrzymanie ustawi kursor pod palcem."
           }
         }
       }

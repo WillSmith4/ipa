@@ -53,6 +53,7 @@
 - (void)configureStreamGestures;
 - (BOOL)isDoubleTapDragging;
 @property (nonatomic, readonly) CGSize streamPixelSize;
+@property (nonatomic, readonly) NSUInteger cursorPositionRevision;
 
 - (void) reloadLegacyWidgets:(OSCProfile* )profile;
 - (void) setOnScreenControls;
